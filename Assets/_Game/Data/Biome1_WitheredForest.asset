@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2f5177a5d69ec14c811ca8c2d770210, type: 3}
+  m_Name: Biome1_WitheredForest
+  m_EditorClassIdentifier: Miscast.Game::Miscast.Game.BiomeDefinitionSO
+  biomeId: withered_fairy_forest
+  biomeDisplayName: Hutan Peri yang Layu
+  totalRooms: 10
+  midBossRoomNumber: 5
+  merchantRoomNumber: 9
+  bossRoomNumber: 10
+  roomOneSafeGraceSeconds: 2
+  healDoorFraction: 0.3
+  swarmEnemy: {fileID: 11400000, guid: 64d96ad2e860b434c96b7f2de544ab0c, type: 2}
+  zonerEnemy: {fileID: 11400000, guid: c99168bba802dae4abc416c2fadff765, type: 2}
+  bruiserEnemy: {fileID: 11400000, guid: 92f49bb9871b28e4cb608a2d7de8acc8, type: 2}
+  midBossEnemy: {fileID: 11400000, guid: 56398aee8affda342bb00528420d38c8, type: 2}
+  biomeBossEnemy: {fileID: 11400000, guid: 53ae5ce3060a3e04789b6516bf0fbecd, type: 2}
+  boonPool:
+  - {fileID: 11400000, guid: 850c73e2977c492459a07906446ff426, type: 2}
+  - {fileID: 11400000, guid: 4d8c369df8a309748af53ddfac02fece, type: 2}
+  - {fileID: 11400000, guid: 7f83067d587211743b96c1ea2ddc06c7, type: 2}
+  - {fileID: 11400000, guid: 0755d7b18c77d59489f63063a0f15387, type: 2}
+  - {fileID: 11400000, guid: d4f3b526292d1214fb44164af5885408, type: 2}
+  - {fileID: 11400000, guid: 8e348e6b1323ae243a87ed5301e67b59, type: 2}
+  - {fileID: 11400000, guid: 0d35110e1a81d6e46a48c080ab399ac9, type: 2}
+  - {fileID: 11400000, guid: d7fd4cfafba8d3d4e9a05702eb8b684d, type: 2}
+  - {fileID: 11400000, guid: 5481b03c4a6d6d543803e602dd2623a0, type: 2}
+  merchantItems:
+  - {fileID: 11400000, guid: e1c4bc122ab53c346b611e343905471a, type: 2}
+  - {fileID: 11400000, guid: b0f0c0dd940b6eb4f822b2054f0f18ad, type: 2}
+  - {fileID: 11400000, guid: 77d97127535f68943ac220d499cab17c, type: 2}

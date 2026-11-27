@@ -1,6 +1,6 @@
 # MISCAST: Game Design Document
 
-**Version:** 0.2 · **Updated:** 2026-11-27 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.3 · **Updated:** 2026-11-27 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log) · [Architecture](ARCHITECTURE.md)
 
 ## Summary
 Tujuh sahabat yang sedang nongkrong di kafe terpanggil ke Kerajaan Aldris. Enam mendapat kelas berguna, sedangkan karakter utama mendapat kelas "???" (Error) dengan dua elemen bertolak belakang, lalu dibuang ke Labirin Abyss. Pemain bertarung naik dari dasar labirin ke istana, berganti stance api (Kitsune) dan air (Koi), mengumpulkan kontrak roh di setiap run. Saat mati, jiwanya ditarik kembali ke kemah teman-teman di dasar Abyss, lalu run dimulai lagi dengan opsi baru yang terbuka.
@@ -37,19 +37,19 @@ Masuk labirin → bertarung per ruangan → pilih hadiah di pintu → kontrak ro
 | Player combat | designed | MVP | Gerak, dash dengan i-frame, combo serangan, skill khusus | [design](features/player-combat/design.md) |
 | Dual stance | designed | MVP | Ganti stance Kitsune (api, agresif) dan Koi (air, bertahan); ganti setelah dash memicu ledakan | [design](features/dual-stance/design.md) |
 | Run structure | designed | MVP | 4 biome berisi ruangan, hadiah terlihat di pintu, boss per biome, mati kembali ke kemah | [design](features/run-structure/design.md) |
-| Spirit contracts | idea | MVP | Boon dari 5 roh hewan Jepang: Karasu (angin), Okami (es), Raiju (petir), Tanuki (tanah dan ilusi), Komainu (perlindungan, seperti Athena di Hades) | — |
+| Spirit contracts | designed | MVP | Boon dari roh hewan Jepang (M2: Karasu angin, Raiju petir, Komainu perlindungan; nanti: Okami, Tanuki) | [design](features/spirit-contracts/design.md) |
 | Enemies | designed | MVP | 3 arketipe musuh (Swarm, Zoner, Bruiser) dan 1 Boss per biome dengan telegraf jelas | [design](features/enemies/design.md) |
-| Hub camp | idea | MVP | Kemah di dasar Abyss di sekitar meja kafe; titik awal setiap run | — |
-| Merchant | idea | MVP | Pedagang (pengambil selfie): toko saat run, ensiklopedia monster dari kamera | — |
-| Weapon forge | idea | later | Pandai Besi (hoodie cokelat): upgrade dan varian senjata | — |
-| Rune tree | idea | later | Ahli Rune (sweater abu-abu): pohon skill permanen | — |
-| Death keeper | idea | later | Necromancer (kaos tengkorak): rekap kematian, nyawa cadangan, ruang tawar-menawar | — |
-| Quest board | idea | later | Koki Petualang (sweater biru): papan misi dan pos istirahat | — |
-| Hero trials | idea | later | Pahlawan (jaket hijau): tingkat kesulitan bertumpuk setelah tamat, juga rival dan mid-boss | — |
-| Weapons | idea | later | Pedang, tombak, gauntlet, busur, tongkat sihir | — |
-| Koi to Ryu evolution | idea | later | Roh Koi berubah menjadi naga Ryu setelah upgrade besar | — |
+| Hub camp | idea | MVP | Kemah di dasar Abyss di sekitar meja kafe; titik awal setiap run | - |
+| Merchant | designed | MVP | Pedagang (pengambil selfie): toko keliling di ruangan ke-9 sebelum Boss dan ensiklopedia monster | [design](features/merchant/design.md) |
+| Weapon forge | idea | later | Pandai Besi (hoodie cokelat): upgrade dan varian senjata | - |
+| Rune tree | idea | later | Ahli Rune (sweater abu-abu): pohon skill permanen | - |
+| Death keeper | idea | later | Necromancer (kaos tengkorak): rekap kematian, nyawa cadangan, ruang tawar-menawar | - |
+| Quest board | idea | later | Koki Petualang (sweater biru): papan misi dan pos istirahat | - |
+| Hero trials | idea | later | Pahlawan (jaket hijau): tingkat kesulitan bertumpuk setelah tamat, juga rival dan mid-boss | - |
+| Weapons | idea | later | Pedang, tombak, gauntlet, busur, tongkat sihir | - |
+| Koi to Ryu evolution | idea | later | Roh Koi berubah menjadi naga Ryu setelah upgrade besar | - |
 | Story and dialogue | designed | later | Alur 4 babak, twist Pahlawan wadah pengorbanan, 7 kemenangan pembuka segel pulang, dan dialog reaktif di kemah | [design](features/story-and-dialogue/design.md) |
-| Sprite baker | idea | MVP | Alat Editor Unity yang merekam animasi model 3D dari kamera tetap ke beberapa arah dan menyimpannya sebagai sprite sheet | — |
+| Sprite baker | idea | MVP | Alat Editor Unity yang merekam animasi model 3D dari kamera tetap ke beberapa arah dan menyimpannya sebagai sprite sheet | - |
 
 ## Direction
 - **Cerita:** komedi persahabatan dengan misteri kerajaan. Nada ringan di kemah, serius di labirin.
@@ -82,12 +82,13 @@ Masuk labirin → bertarung per ruangan → pilih hadiah di pintu → kontrak ro
 | D-008 | 2026-11-27 | Judul game: MISCAST | Error Class, Class: Null, Table for Seven | pilihan pemilik proyek; merangkum mantra pemanggilan yang meleset sekaligus pahlawan buangan | semua |
 | D-009 | 2026-11-27 | Perombakan arah art anti-slop: tinta sumi, gouache bertekstur, dan chiaroscuro 70/25/5 | panel diagonal halftone dengan tepi stiker putih dan maskot simetris | draf sebelumnya terlihat seperti AI slop; arah baru memberi bobot lukisan tangan dan atmosfer dungeon yang menyatu | direction |
 | D-010 | 2026-11-27 | Alur cerita 4 babak: twist Pahlawan sebagai wadah pengorbanan raja dan syarat 7 kemenangan untuk True Ending | tamat penuh dalam 1 kemenangan; tanpa alasan naratif untuk run pasca-tamat | menyatukan siklus roguelite ala Hades dengan jumlah 7 sahabat di foto serta menjaga endgame tetap masuk akal | [story-and-dialogue](features/story-and-dialogue/design.md) |
+| D-011 | 2026-11-27 | Pembeda Komainu vs Koi: Koi berupa tangkisan aktif manual (pantulan 200%), sedangkan Komainu berupa pantulan pasif tebasan/dash (100%) dan Perisai Gerbang 1 pukulan per ruangan | keduanya memakai tombol parry aktif yang sama | menjaga identitas stance Koi sekaligus membuat boon Komainu tetap bernilai di stance Kitsune maupun Koi | [spirit-contracts](features/spirit-contracts/design.md), [dual-stance](features/dual-stance/design.md) |
 
 ## Open questions
 - **Assumptions to confirm:** platform PC dan input; 8 arah render dan 30 fps; scope tanpa deadline; batas cut-in kritikal; nama panggilan ketujuh karakter di dalam game.
-- **Belum diputuskan:** pembeda tangkisan Komainu dengan tangkisan stance Koi.
-- **Risks:** apakah ganti stance terasa seru atau merepotkan, diuji di M1 dengan 3 pemain. Jumlah sprite berlipat (animasi × arah × senjata), diuji dengan membuat satu karakter utama dengan satu senjata lengkap lewat sprite baker sebelum karakter lain. Setiap perubahan animasi butuh render ulang, jadi sprite baker harus bisa merender satu karakter dengan satu klik.
+- **Risks:** apakah kombinasi 3 roh kontrak di Biome 1 sudah menghasilkan variasi build yang terasa berbeda, diuji pada M2. Jumlah sprite berlipat (animasi × arah × senjata), diuji dengan membuat satu karakter utama dengan satu senjata lengkap lewat sprite baker sebelum karakter lain. Setiap perubahan animasi butuh render ulang, jadi sprite baker harus bisa merender satu karakter dengan satu klik.
 
 ## Change log
 **0.1 (2026-11-27):** draf pertama dari sesi perencanaan; D-001 sampai D-009 dicatat.
 **0.2 (2026-11-27):** [enemies](features/enemies/design.md) dan [story-and-dialogue](features/story-and-dialogue/design.md) dirancang; D-010 dicatat.
+**0.3 (2026-11-27):** [spirit-contracts](features/spirit-contracts/design.md), [merchant](features/merchant/design.md), dan [ARCHITECTURE.md](ARCHITECTURE.md) ditambahkan untuk Milestone 2; D-011 dicatat.

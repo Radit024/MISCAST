@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f0e1be929c583843a63685d95c7cd0b, type: 3}
+  m_Name: MidBoss_ElderSentinel
+  m_EditorClassIdentifier: Miscast.Game::Miscast.Game.EnemyDefinitionSO
+  enemyId: midboss_elder_sentinel
+  displayName: Penjaga Akar Kuno
+  role: 3
+  maxHp: 340
+  moveSpeed: 3.1
+  attackRange: 2.9
+  preferredMinRange: 0
+  telegraphSeconds: 0.75
+  recoverSeconds: 0.85
+  attackDamage: 20
+  projectileSpeed: 9.5
+  coinReward: 30
+  frontShielded: 0
+  isTwoPhaseBoss: 0
+  phase2HpThreshold: 0.5
+  bodyScale: {x: 1.75, y: 2.5, z: 1.65}
+  primaryColor: {r: 0.46, g: 0.5, b: 0.42, a: 1}
+  accentColor: {r: 0.85, g: 0.68, b: 0.24, a: 1}

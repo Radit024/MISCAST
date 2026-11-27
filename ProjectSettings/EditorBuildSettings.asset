@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Game/Scenes/M2_Biome1_WitheredForest.unity
+    guid: 91023d41fb4296f4187a7fa0c7da4093
+  - enabled: 1
     path: Assets/Prototypes/M1_CoreLoop/M1_CoreLoop.unity
     guid: 05fe4c3df7548ee418e164fab28de786
   - enabled: 0

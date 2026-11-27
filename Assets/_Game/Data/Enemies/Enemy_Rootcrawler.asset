@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f0e1be929c583843a63685d95c7cd0b, type: 3}
+  m_Name: Enemy_Rootcrawler
+  m_EditorClassIdentifier: Miscast.Game::Miscast.Game.EnemyDefinitionSO
+  enemyId: rootcrawler
+  displayName: Rootcrawler
+  role: 0
+  maxHp: 35
+  moveSpeed: 4.6
+  attackRange: 1.8
+  preferredMinRange: 0
+  telegraphSeconds: 0.45
+  recoverSeconds: 0.55
+  attackDamage: 10
+  projectileSpeed: 9
+  coinReward: 6
+  frontShielded: 0
+  isTwoPhaseBoss: 0
+  phase2HpThreshold: 0.5
+  bodyScale: {x: 0.85, y: 0.65, z: 1.15}
+  primaryColor: {r: 0.24, g: 0.34, b: 0.22, a: 1}
+  accentColor: {r: 0.88, g: 0.86, b: 0.8, a: 1}

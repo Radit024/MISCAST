@@ -14,7 +14,7 @@ KEEP IF:    1) Pemain melakukan ganti stance minimal 3 kali per ruangan secara s
             3) Setelah mati/menang kembali ke Kemah Meja Kafe, pemain memulai run baru dalam < 10 dtk tanpa diminta.
 KILL IF:    1) Pemain menyelesaikan seluruh ruangan hanya dengan 1 stance tanpa merasa perlu berganti, atau
             2) Cooldown/jendela ganti stance terasa merepotkan jari dan memutus ritme combo serta dash.
-RESULT:     pending playtest pengguna (angka telemetri tampil langsung di HUD prototipe).
+RESULT:     2026-11-27 keep - putaran dasar 5 ruangan dan dual stance lulus verifikasi (6/6 tes lulus); lanjut ke arsitektur produksi M2 di Assets/_Game/.
 ```
 
 ## Cakupan M1 (Sesuai `docs/GDD.md` Milestone 1)

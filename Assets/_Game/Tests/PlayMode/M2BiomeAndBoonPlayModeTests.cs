@@ -1,0 +1,347 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Miscast.Game.Tests
+{
+    public class M2BiomeAndBoonPlayModeTests
+    {
+        private readonly List<Object> _spawnedObjects = new List<Object>();
+        private CombatConfigSO _combatConfig;
+        private GameEventBusSO _eventBus;
+        private BiomeDefinitionSO _biome;
+        private PlayerActor _player;
+        private BiomeRunDirector _director;
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (CombatProjectile proj in Object.FindObjectsByType<CombatProjectile>())
+            {
+                if (proj != null) Object.Destroy(proj.gameObject);
+            }
+            foreach (EnemyBrain enemy in Object.FindObjectsByType<EnemyBrain>())
+            {
+                if (enemy != null) Object.Destroy(enemy.gameObject);
+            }
+
+            for (int i = _spawnedObjects.Count - 1; i >= 0; i--)
+            {
+                if (_spawnedObjects[i] != null)
+                {
+                    Object.Destroy(_spawnedObjects[i]);
+                }
+            }
+            _spawnedObjects.Clear();
+        }
+
+        private IEnumerator BuildTestRig()
+        {
+            _combatConfig = Track(ScriptableObject.CreateInstance<CombatConfigSO>());
+            _eventBus = Track(ScriptableObject.CreateInstance<GameEventBusSO>());
+            _biome = BuildTestBiomeDefinition();
+
+            GameObject camGo = Track(new GameObject("TestMainCamera"));
+            camGo.tag = "MainCamera";
+            Camera cam = camGo.AddComponent<Camera>();
+            IsometricFollowCamera isoCam = camGo.AddComponent<IsometricFollowCamera>();
+
+            GameObject playerGo = Track(new GameObject("TestPlayer"));
+            GameInputReader input = playerGo.AddComponent<GameInputReader>();
+            input.SetTestMode(true);
+            playerGo.AddComponent<PlayerBoonLoadout>();
+            _player = playerGo.AddComponent<PlayerActor>();
+            _player.ConfigureReferences(_combatConfig, _eventBus, cam);
+
+            GameObject directorGo = Track(new GameObject("TestDirector"));
+            _director = directorGo.AddComponent<BiomeRunDirector>();
+            _director.Bind(_player, isoCam, _biome, _eventBus);
+
+            GameObject uiGo = Track(new GameObject("TestUI", typeof(RectTransform)));
+            M2GameUiController ui = uiGo.AddComponent<M2GameUiController>();
+            ui.Bind(_player, _director, _eventBus);
+
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Room1Clear_OpensSpiritBoonDraft_AndChoiceKeyGrantsBoon()
+        {
+            yield return BuildTestRig();
+
+            _director.StartNewRun(explicitSeed: 12345);
+            Assert.AreEqual(1, _director.CurrentRoomNumber);
+            Assert.AreEqual(RunPhaseState.InCombatRoom, _director.Phase);
+
+            int safety = 0;
+            while (_director.Phase == RunPhaseState.InCombatRoom && safety++ < 10)
+            {
+                foreach (EnemyHealth eh in Object.FindObjectsByType<EnemyHealth>())
+                {
+                    if (eh != null && !eh.IsDead)
+                    {
+                        eh.ApplyDamage(999, "TestRoomClear", Vector3.forward, 0f, ignoreFrontShield: true);
+                    }
+                }
+                yield return null;
+            }
+
+            Assert.AreEqual(RunPhaseState.SelectingBoon, _director.Phase);
+            Assert.AreEqual(3, _director.CurrentBoonOffer.Count);
+            Assert.IsTrue(_player.IsInputLockedForOverlay);
+
+            var uniqueIds = new HashSet<string>();
+            for (int i = 0; i < _director.CurrentBoonOffer.Count; i++)
+            {
+                Assert.IsTrue(uniqueIds.Add(_director.CurrentBoonOffer[i].boonId));
+            }
+
+            _player.Input.InjectChoiceSlot(2);
+            yield return null;
+
+            Assert.AreEqual(RunPhaseState.ChooseExitDoor, _director.Phase);
+            Assert.IsFalse(_player.IsInputLockedForOverlay);
+            Assert.AreEqual(1, _player.BoonLoadout.ActiveBoons.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator KomainuVsKoi_DistinctionD011_WardAndPassiveVsActiveReflect()
+        {
+            yield return BuildTestRig();
+
+            BoonDefinitionSO gateWard = FindBoon(BoonEffectKind.KomainuGateWard);
+            BoonDefinitionSO guardianFang = FindBoon(BoonEffectKind.KomainuGuardianFang);
+            _player.OnBoonGranted(gateWard);
+            _player.OnBoonGranted(guardianFang);
+
+            _director.EnterBiomeRoom(2, null);
+            foreach (EnemyHealth eh in Object.FindObjectsByType<EnemyHealth>())
+            {
+                if (eh != null) Object.Destroy(eh.gameObject);
+            }
+            yield return null;
+
+            // 1. Komainu Gate Ward absorbs 1 full hit without losing HP
+            Assert.AreEqual(1, _player.CurrentWardLayers);
+            int fullHp = _player.CurrentHp;
+            _player.ReceiveIncomingAttack(25, "TestStrike", null, out bool wasParried);
+            Assert.IsFalse(wasParried);
+            Assert.AreEqual(0, _player.CurrentWardLayers);
+            Assert.AreEqual(fullHp, _player.CurrentHp);
+
+            while (_player.IsInvulnerable)
+            {
+                yield return null;
+            }
+
+            // 2. Koi Active Parry reflects projectile at 200% damage (12 -> 24)
+            _player.transform.position = Vector3.zero;
+            _player.transform.forward = Vector3.forward;
+            _player.Input.InjectSwitchStance();
+            yield return null;
+            Assert.AreEqual(StanceId.Koi, _player.CurrentStance);
+
+            _player.Input.InjectSpecial();
+            yield return null;
+            Assert.IsTrue(_player.IsParrying);
+
+            GameObject koiOrb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            koiOrb.transform.position = _player.transform.position + new Vector3(0f, 0.9f, 0f);
+            CombatProjectile koiProj = koiOrb.AddComponent<CombatProjectile>();
+            koiProj.Initialize(Vector3.back, 0.1f, 12, 10.5f, null, Color.green);
+            yield return null;
+
+            Assert.IsTrue(koiProj.IsReflected);
+            Assert.AreEqual(24, koiProj.CurrentDamage);
+            Object.Destroy(koiOrb);
+
+            while (_player.IsInvulnerable || _player.IsParrying)
+            {
+                yield return null;
+            }
+
+            // 3. Komainu Guardian Fang basic attack passively reflects projectile at 100% damage (12 -> 12)
+            _player.Input.SetAimOverride(Vector3.forward);
+            GameObject fangOrb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            fangOrb.transform.position = _player.transform.position + new Vector3(0f, 0.9f, 1.4f);
+            CombatProjectile fangProj = fangOrb.AddComponent<CombatProjectile>();
+            fangProj.Initialize(Vector3.back, 0.05f, 12, 10.5f, null, Color.green);
+
+            _player.Input.InjectAttack();
+            float elapsed = 0f;
+            while (!fangProj.IsReflected && elapsed < 0.35f)
+            {
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            Assert.IsTrue(fangProj.IsReflected);
+            Assert.AreEqual(12, fangProj.CurrentDamage);
+            Object.Destroy(fangOrb);
+        }
+
+        [UnityTest]
+        public IEnumerator Room9MerchantShop_RejectsCoffeeAtFullHp_AndPurchasesWhetstone()
+        {
+            yield return BuildTestRig();
+
+            _director.StartNewRun(explicitSeed: 55555);
+            EnemyDefinitionSO richEnemy = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            richEnemy.enemyId = "coin_goblin";
+            richEnemy.displayName = "Coin Carrier";
+            richEnemy.maxHp = 10;
+            richEnemy.coinReward = 100;
+            EnemyBrain spawned = _director.SpawnEnemyInstance(richEnemy, new Vector3(0f, 0f, 2f), 1.0f);
+            spawned.Health.ApplyDamage(50, "GainCoins", Vector3.forward, 0f, ignoreFrontShield: true);
+            Assert.AreEqual(100, _director.RunCoins);
+
+            _director.EnterBiomeRoom(9, null);
+            yield return null;
+
+            Assert.AreEqual(RunPhaseState.InMerchantRoom, _director.Phase);
+            Assert.IsNotNull(_director.ActiveShop);
+            Assert.AreEqual(3, _director.ActiveShop.SlotCount);
+
+            // Reject coffee when HP is already full (50/50)
+            Assert.IsFalse(_director.ActiveShop.TryPurchaseSlot(0));
+            Assert.AreEqual(100, _director.RunCoins);
+
+            // Take damage -> purchase coffee -> heals back to full and spends 40 coins
+            _player.ReceiveIncomingAttack(20, "ShopTest", null, out _);
+            Assert.Less(_player.CurrentHp, _player.MaxHp);
+            Assert.IsTrue(_director.ActiveShop.TryPurchaseSlot(0));
+            Assert.AreEqual(60, _director.RunCoins);
+            Assert.AreEqual(_player.MaxHp, _player.CurrentHp);
+
+            // Purchase Flash Whetstone (slot 2, 55 coins) -> increases damage multiplier
+            Assert.IsTrue(_director.ActiveShop.TryPurchaseSlot(2));
+            Assert.AreEqual(5, _director.RunCoins);
+            Assert.Greater(_player.BonusDamageMultiplier, 1.19f);
+        }
+
+        [UnityTest]
+        public IEnumerator Room10BossTitania_EntersPhase2AtHalfHp_SummonsAdds_AndCompletesBiome()
+        {
+            yield return BuildTestRig();
+
+            _director.StartNewRun(explicitSeed: 77777);
+            _director.EnterBiomeRoom(10, null);
+            yield return null;
+
+            Assert.AreEqual(RunPhaseState.InCombatRoom, _director.Phase);
+            Assert.AreEqual(1, _director.AliveEnemyCount);
+
+            EnemyBrain titania = Object.FindAnyObjectByType<EnemyBrain>();
+            Assert.IsNotNull(titania);
+            Assert.AreEqual(900, titania.Health.MaxHp);
+            Assert.AreEqual(1, titania.CurrentBossPhase);
+
+            // Deal 460 damage -> 440/900 HP (<= 50% threshold) triggers Phase 2 & summons 2 Rootcrawlers
+            titania.Health.ApplyDamage(460, "TestPhaseTransition", Vector3.forward, 0f, ignoreFrontShield: true);
+            Assert.AreEqual(2, titania.CurrentBossPhase);
+            Assert.AreEqual(3, _director.AliveEnemyCount);
+
+            foreach (EnemyHealth eh in Object.FindObjectsByType<EnemyHealth>())
+            {
+                if (eh != null && !eh.IsDead)
+                {
+                    eh.ApplyDamage(999, "FinishBoss", Vector3.forward, 0f, ignoreFrontShield: true);
+                }
+            }
+            yield return null;
+
+            Assert.AreEqual(1, _director.TotalBiomeClears);
+            Assert.AreEqual(RunPhaseState.RunSummaryOverlay, _director.Phase);
+        }
+
+        private BoonDefinitionSO FindBoon(BoonEffectKind kind)
+        {
+            for (int i = 0; i < _biome.boonPool.Count; i++)
+            {
+                if (_biome.boonPool[i].effectKind == kind) return _biome.boonPool[i];
+            }
+            return null;
+        }
+
+        private BiomeDefinitionSO BuildTestBiomeDefinition()
+        {
+            BiomeDefinitionSO b = Track(ScriptableObject.CreateInstance<BiomeDefinitionSO>());
+            b.totalRooms = 10;
+            b.midBossRoomNumber = 5;
+            b.merchantRoomNumber = 9;
+            b.bossRoomNumber = 10;
+
+            EnemyDefinitionSO MakeEnemy(string id, EnemyRole role, int hp, int coins, bool twoPhase = false)
+            {
+                var e = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+                e.enemyId = id;
+                e.displayName = id;
+                e.role = role;
+                e.maxHp = hp;
+                e.coinReward = coins;
+                e.isTwoPhaseBoss = twoPhase;
+                e.phase2HpThreshold = 0.50f;
+                return e;
+            }
+
+            b.swarmEnemy = MakeEnemy("rootcrawler", EnemyRole.Swarm, 35, 6);
+            b.zonerEnemy = MakeEnemy("spore_spitter", EnemyRole.Zoner, 50, 7);
+            b.bruiserEnemy = MakeEnemy("blighted_sentinel", EnemyRole.Bruiser, 120, 14);
+            b.midBossEnemy = MakeEnemy("midboss_sentinel", EnemyRole.MidBoss, 340, 30);
+            b.biomeBossEnemy = MakeEnemy("boss_titania", EnemyRole.BiomeBoss, 900, 60, twoPhase: true);
+
+            BoonDefinitionSO MakeBoon(string id, SpiritPatron patron, BoonEffectKind kind, float p, float s = 0f)
+            {
+                var boon = Track(ScriptableObject.CreateInstance<BoonDefinitionSO>());
+                boon.boonId = id;
+                boon.patron = patron;
+                boon.displayName = id;
+                boon.effectKind = kind;
+                boon.primaryValue = p;
+                boon.secondaryValue = s;
+                return boon;
+            }
+
+            b.boonPool = new List<BoonDefinitionSO>
+            {
+                MakeBoon("karasu_1", SpiritPatron.Karasu, BoonEffectKind.KarasuExtraDashCharge, 1f),
+                MakeBoon("karasu_2", SpiritPatron.Karasu, BoonEffectKind.KarasuWindStep, 0.20f, 0.25f),
+                MakeBoon("karasu_3", SpiritPatron.Karasu, BoonEffectKind.KarasuRazorFeathers, 18f),
+                MakeBoon("raiju_1", SpiritPatron.Raiju, BoonEffectKind.RaijuChainClaw, 12f, 2f),
+                MakeBoon("raiju_2", SpiritPatron.Raiju, BoonEffectKind.RaijuThunderRoar, 25f, 1f),
+                MakeBoon("raiju_3", SpiritPatron.Raiju, BoonEffectKind.RaijuBoltWake, 30f),
+                MakeBoon("komainu_1", SpiritPatron.Komainu, BoonEffectKind.KomainuGuardianFang, 1f),
+                MakeBoon("komainu_2", SpiritPatron.Komainu, BoonEffectKind.KomainuSacredStep, 1f),
+                MakeBoon("komainu_3", SpiritPatron.Komainu, BoonEffectKind.KomainuGateWard, 1f)
+            };
+
+            MerchantItemSO MakeShop(string id, MerchantItemKind kind, int cost, float val)
+            {
+                var item = Track(ScriptableObject.CreateInstance<MerchantItemSO>());
+                item.itemId = id;
+                item.displayName = id;
+                item.itemKind = kind;
+                item.coinCost = cost;
+                item.effectValue = val;
+                return item;
+            }
+
+            b.merchantItems = new List<MerchantItemSO>
+            {
+                MakeShop("coffee", MerchantItemKind.WarmCampCoffeeHeal, 40, 0.40f),
+                MakeShop("scroll", MerchantItemKind.SpiritContractScroll, 65, 1f),
+                MakeShop("whetstone", MerchantItemKind.FlashWhetstoneDamage, 55, 0.20f)
+            };
+
+            return b;
+        }
+
+        private T Track<T>(T obj) where T : Object
+        {
+            _spawnedObjects.Add(obj);
+            return obj;
+        }
+    }
+}
