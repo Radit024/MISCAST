@@ -20,7 +20,8 @@ namespace Miscast.Prototypes.M1
     }
 
     /// <summary>
-    /// Orchestrates Kemah Dasar Abyss (Meja Kafe + Gerbang Abyss), deterministic 5-room runs, waves, doors, and run/profile split.
+    /// Orchestrates Kemah Dasar Abyss (Meja Kafe + 6 Pos Sahabat + Gerbang Abyss), deterministic 5-room runs, waves, and doors.
+    /// Supports pre-baked visible scene geometry in Edit Mode as well as runtime instantiation for PlayMode tests.
     /// </summary>
     public class M1RunManager : MonoBehaviour
     {
@@ -33,27 +34,22 @@ namespace Miscast.Prototypes.M1
 
         private M1RunPhase _phase = M1RunPhase.InCamp;
         private int _currentRunSeed;
-        private int _currentRoomIndex; // 0 = Camp, 1..5 = Combat rooms
+        private int _currentRoomIndex;
         private int _currentWaveIndex;
         private int _totalWavesInRoom;
 
-        // Run state (wiped on death per roguelike Step 3)
         public int RunCoins { get; private set; }
-
-        // Profile state (persists across deaths per roguelike Step 3)
         public int ProfilePhotoShards { get; private set; }
         public int TotalRunsStarted { get; private set; }
         public int TotalDeaths { get; private set; }
         public int TotalClears { get; private set; }
 
-        // Telemetry for M1 "done when: < 10s restart"
         private float _returnedToCampTimestamp = -1f;
         public float LastCampToRunSeconds { get; private set; }
         public string LastSummaryHeadline { get; private set; } = string.Empty;
         public string LastSummaryDetail { get; private set; } = string.Empty;
         private float _summaryAutoReturnTimer;
 
-        // Environment objects
         private GameObject _environmentRoot;
         private Renderer _floorRenderer;
         private GameObject _campPropsRoot;
@@ -84,14 +80,8 @@ namespace Miscast.Prototypes.M1
 
         private void Start()
         {
-            if (_player == null)
-            {
-                _player = FindAnyObjectByType<M1PlayerController>();
-            }
-            if (_isoCamera == null)
-            {
-                _isoCamera = FindAnyObjectByType<M1IsometricCamera>();
-            }
+            if (_player == null) _player = FindAnyObjectByType<M1PlayerController>();
+            if (_isoCamera == null) _isoCamera = FindAnyObjectByType<M1IsometricCamera>();
 
             if (_player != null)
             {
@@ -114,7 +104,10 @@ namespace Miscast.Prototypes.M1
             if (_player != null)
             {
                 _player.SetArenaHalfExtent(arenaHalfExtent - 0.6f);
-                _player.PlayerDied += OnPlayerDied;
+                if (Application.isPlaying)
+                {
+                    _player.PlayerDied += OnPlayerDied;
+                }
                 if (_isoCamera != null)
                 {
                     _player.SetCameraReference(_isoCamera.GetComponent<Camera>());
@@ -122,7 +115,7 @@ namespace Miscast.Prototypes.M1
                 }
             }
 
-            EnsureEnvironmentBuilt();
+            EnsureEnvironmentBuilt(null);
         }
 
         private void OnDestroy()
@@ -135,10 +128,7 @@ namespace Miscast.Prototypes.M1
 
         private void Update()
         {
-            if (_player == null || _input == null)
-            {
-                return;
-            }
+            if (_player == null || _input == null) return;
 
             if (_input.QuickRestartPressedThisFrame && _phase != M1RunPhase.InCamp)
             {
@@ -185,9 +175,12 @@ namespace Miscast.Prototypes.M1
             _totalWavesInRoom = 0;
             RunCoins = 0;
 
-            EnsureEnvironmentBuilt();
+            EnsureEnvironmentBuilt(null);
             _campPropsRoot.SetActive(true);
-            M1PlayerController.ApplyMaterialColor(_floorRenderer.material, new Color(0.16f, 0.14f, 0.13f));
+            if (Application.isPlaying && _floorRenderer != null)
+            {
+                M1PlayerController.ApplyMaterialColor(_floorRenderer.material, new Color(0.16f, 0.14f, 0.13f));
+            }
 
             _player.ResetForNewRun();
             _player.transform.position = new Vector3(0f, 0f, -0.5f);
@@ -236,9 +229,11 @@ namespace Miscast.Prototypes.M1
             _player.transform.forward = Vector3.forward;
             if (_isoCamera != null) _isoCamera.SnapToTarget();
 
-            // Subtle shift in floor stone tone per room depth
-            float depthTint = (roomIndex - 1) * 0.015f;
-            M1PlayerController.ApplyMaterialColor(_floorRenderer.material, new Color(0.11f + depthTint, 0.14f, 0.13f + depthTint));
+            if (Application.isPlaying && _floorRenderer != null)
+            {
+                float depthTint = (roomIndex - 1) * 0.015f;
+                M1PlayerController.ApplyMaterialColor(_floorRenderer.material, new Color(0.11f + depthTint, 0.14f, 0.13f + depthTint));
+            }
 
             _totalWavesInRoom = roomIndex == 5 ? 1 : 2;
             _currentWaveIndex = 1;
@@ -246,10 +241,6 @@ namespace Miscast.Prototypes.M1
             StateChanged?.Invoke();
         }
 
-        /// <summary>
-        /// Deterministic sub-seed per floor/room and per purpose (roguelike Skill Step 4 & Gotcha #1).
-        /// Playing Room 1 differently never shifts Room 2..5 generation or door rewards.
-        /// </summary>
         public static int DeriveSubSeed(int runSeed, int roomIndex, int purposeSalt)
         {
             unchecked
@@ -286,9 +277,8 @@ namespace Miscast.Prototypes.M1
                 return list;
             }
 
-            // Rooms 2..4 mix Swarm Chasers and Projectile Zoners deterministically
             int swarmCount = 1 + (roomIndex / 2) + rng.Next(0, 2);
-            int zonerCount = waveIndex == 1 ? 1 : (1 + (rng.Next(0, 2)));
+            int zonerCount = waveIndex == 1 ? 1 : (1 + rng.Next(0, 2));
             for (int i = 0; i < swarmCount; i++) list.Add(EnemyArchetype.RootcrawlerSwarm);
             for (int i = 0; i < zonerCount; i++) list.Add(EnemyArchetype.SporeSpitterZoner);
             return list;
@@ -307,7 +297,6 @@ namespace Miscast.Prototypes.M1
             List<EnemyArchetype> roster = BuildDeterministicWaveRoster(_currentRunSeed, _currentRoomIndex, waveIndex);
             var posRng = new System.Random(DeriveSubSeed(_currentRunSeed, _currentRoomIndex, 300 + waveIndex));
 
-            // Run Structure Rule 8: Room 1 first wave grants 2.0s safe arrival grace
             float grace = (_currentRoomIndex == 1 && waveIndex == 1)
                 ? _player.Config.roomOneSafeGraceSeconds
                 : _player.Config.enemyReactionDelay;
@@ -367,7 +356,6 @@ namespace Miscast.Prototypes.M1
                 return;
             }
 
-            // Room finished! Award 1 persistent Photo Shard per room cleared
             ProfilePhotoShards += 1;
 
             if (_currentRoomIndex >= RoomsPerRun)
@@ -394,7 +382,7 @@ namespace Miscast.Prototypes.M1
             ClearDoors();
 
             int lostCoins = RunCoins;
-            RunCoins = 0; // Run state wiped; ProfilePhotoShards preserved!
+            RunCoins = 0;
 
             LastSummaryHeadline = $"Gugur di Ruangan {_currentRoomIndex} karena {killerName}";
             LastSummaryDetail = $"Seed {_currentRunSeed} · Koin hangus: {lostCoins} · Potongan Foto tetap utuh: {ProfilePhotoShards}";
@@ -439,7 +427,7 @@ namespace Miscast.Prototypes.M1
 
             GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             pad.name = $"Door_{reward}";
-            Destroy(pad.GetComponent<Collider>());
+            M1PlayerController.RemoveColliderSafe(pad);
             pad.transform.SetParent(_doorsRoot.transform, false);
             pad.transform.position = position;
             pad.transform.localScale = new Vector3(2.4f, 0.08f, 2.4f);
@@ -447,7 +435,7 @@ namespace Miscast.Prototypes.M1
 
             GameObject pillar = GameObject.CreatePrimitive(PrimitiveType.Cube);
             pillar.name = "DoorMarker";
-            Destroy(pillar.GetComponent<Collider>());
+            M1PlayerController.RemoveColliderSafe(pillar);
             pillar.transform.SetParent(pad.transform, false);
             pillar.transform.localPosition = new Vector3(0f, 8f, 0.35f);
             pillar.transform.localScale = new Vector3(0.75f, 14f, 0.18f);
@@ -478,10 +466,7 @@ namespace Miscast.Prototypes.M1
 
         public void ChooseDoor(int doorIndex)
         {
-            if (_phase != M1RunPhase.ChooseDoor || doorIndex < 0 || doorIndex >= _activeDoors.Count)
-            {
-                return;
-            }
+            if (_phase != M1RunPhase.ChooseDoor || doorIndex < 0 || doorIndex >= _activeDoors.Count) return;
 
             DoorRewardKind reward = _activeDoors[doorIndex].Reward;
             switch (reward)
@@ -513,7 +498,9 @@ namespace Miscast.Prototypes.M1
             if (_doorsRoot == null) return;
             for (int i = _doorsRoot.transform.childCount - 1; i >= 0; i--)
             {
-                Destroy(_doorsRoot.transform.GetChild(i).gameObject);
+                GameObject child = _doorsRoot.transform.GetChild(i).gameObject;
+                if (Application.isPlaying) Destroy(child);
+                else DestroyImmediate(child);
             }
         }
 
@@ -523,11 +510,13 @@ namespace Miscast.Prototypes.M1
             {
                 if (_aliveEnemies[i] != null)
                 {
-                    Destroy(_aliveEnemies[i].gameObject);
+                    if (Application.isPlaying) Destroy(_aliveEnemies[i].gameObject);
+                    else DestroyImmediate(_aliveEnemies[i].gameObject);
                 }
             }
             _aliveEnemies.Clear();
 
+            if (!Application.isPlaying) return;
             M1EnemyProjectile[] projectiles = FindObjectsByType<M1EnemyProjectile>();
             for (int i = 0; i < projectiles.Length; i++)
             {
@@ -535,14 +524,47 @@ namespace Miscast.Prototypes.M1
             }
         }
 
-        private void EnsureEnvironmentBuilt()
+        public void EnsureEnvironmentBuilt(Func<string, Color, Material> materialProvider)
         {
-            if (_environmentRoot != null)
+            if (_environmentRoot == null)
             {
-                return;
+                _environmentRoot = GameObject.Find("M1_GreyboxArena");
             }
 
+            if (_environmentRoot != null)
+            {
+                Transform existingFloor = _environmentRoot.transform.Find("ArenaFloor");
+                if (existingFloor != null) _floorRenderer = existingFloor.GetComponent<Renderer>();
+
+                Transform existingCamp = _environmentRoot.transform.Find("CampProps_MejaKafeDanGerbang");
+                if (existingCamp != null)
+                {
+                    _campPropsRoot = existingCamp.gameObject;
+                    Transform gate = existingCamp.Find("GerbangAbyss_MulaiRun");
+                    if (gate != null) _campGateTransform = gate;
+                }
+
+                Transform existingDoors = _environmentRoot.transform.Find("RewardDoors");
+                if (existingDoors != null) _doorsRoot = existingDoors.gameObject;
+
+                if (_floorRenderer != null && _campPropsRoot != null && _campGateTransform != null && _doorsRoot != null)
+                {
+                    return;
+                }
+            }
+
+            Func<string, Color, Material> matFn = materialProvider ?? ((_, c) => M1PlayerController.CreateSafeMaterial(c));
+
             _environmentRoot = new GameObject("M1_GreyboxArena");
+
+            Material floorMat = matFn("Mat_ArenaFloor", new Color(0.16f, 0.14f, 0.13f));
+            Material wallMat = matFn("Mat_ArenaWall", new Color(0.22f, 0.25f, 0.30f));
+            Material woodMat = matFn("Mat_CafeWood", new Color(0.46f, 0.31f, 0.19f));
+            Material lanternMat = matFn("Mat_SoulLantern", new Color(0.92f, 0.64f, 0.16f));
+            Material gateMat = matFn("Mat_AbyssGate", new Color(0.10f, 0.72f, 0.76f));
+            Material runeMat = matFn("Mat_RuneCyan", new Color(0.16f, 0.78f, 0.88f));
+            Material tentMat = matFn("Mat_MerchantTent", new Color(0.55f, 0.18f, 0.22f));
+            Material forgeMat = matFn("Mat_ForgeEmber", new Color(0.88f, 0.38f, 0.12f));
 
             GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.name = "ArenaFloor";
@@ -551,55 +573,87 @@ namespace Miscast.Prototypes.M1
             floor.transform.position = new Vector3(0f, -0.25f, 0f);
             floor.transform.localScale = new Vector3(size, 0.5f, size);
             _floorRenderer = floor.GetComponent<Renderer>();
-            _floorRenderer.material = M1PlayerController.CreateSafeMaterial(new Color(0.16f, 0.14f, 0.13f));
+            _floorRenderer.sharedMaterial = floorMat;
 
-            // 4 low perimeter walls
-            Color wallCol = new Color(0.22f, 0.25f, 0.30f);
-            CreateWall("Wall_North", new Vector3(0f, 0.75f, arenaHalfExtent + 0.3f), new Vector3(size + 1.2f, 1.5f, 0.6f), wallCol);
-            CreateWall("Wall_South", new Vector3(0f, 0.75f, -arenaHalfExtent - 0.3f), new Vector3(size + 1.2f, 1.5f, 0.6f), wallCol);
-            CreateWall("Wall_East", new Vector3(arenaHalfExtent + 0.3f, 0.75f, 0f), new Vector3(0.6f, 1.5f, size), wallCol);
-            CreateWall("Wall_West", new Vector3(-arenaHalfExtent - 0.3f, 0.75f, 0f), new Vector3(0.6f, 1.5f, size), wallCol);
+            // Perimeter walls + 4 corner pillars
+            CreateBlock("Wall_North", _environmentRoot.transform, new Vector3(0f, 0.75f, arenaHalfExtent + 0.3f), new Vector3(size + 1.2f, 1.5f, 0.6f), wallMat, keepCollider: true);
+            CreateBlock("Wall_South", _environmentRoot.transform, new Vector3(0f, 0.75f, -arenaHalfExtent - 0.3f), new Vector3(size + 1.2f, 1.5f, 0.6f), wallMat, keepCollider: true);
+            CreateBlock("Wall_East", _environmentRoot.transform, new Vector3(arenaHalfExtent + 0.3f, 0.75f, 0f), new Vector3(0.6f, 1.5f, size), wallMat, keepCollider: true);
+            CreateBlock("Wall_West", _environmentRoot.transform, new Vector3(-arenaHalfExtent - 0.3f, 0.75f, 0f), new Vector3(0.6f, 1.5f, size), wallMat, keepCollider: true);
 
-            // Camp props (Meja Kafe Kayu + Bangku + Lentera + Gerbang Abyss)
+            CreateBlock("Pillar_NW", _environmentRoot.transform, new Vector3(-arenaHalfExtent, 1.4f, arenaHalfExtent), new Vector3(1.2f, 2.8f, 1.2f), wallMat, keepCollider: false);
+            CreateBlock("Pillar_NE", _environmentRoot.transform, new Vector3(arenaHalfExtent, 1.4f, arenaHalfExtent), new Vector3(1.2f, 2.8f, 1.2f), wallMat, keepCollider: false);
+            CreateBlock("Pillar_SW", _environmentRoot.transform, new Vector3(-arenaHalfExtent, 1.4f, -arenaHalfExtent), new Vector3(1.2f, 2.8f, 1.2f), wallMat, keepCollider: false);
+            CreateBlock("Pillar_SE", _environmentRoot.transform, new Vector3(arenaHalfExtent, 1.4f, -arenaHalfExtent), new Vector3(1.2f, 2.8f, 1.2f), wallMat, keepCollider: false);
+
+            // Camp Props (matches stage_0_hub_camp layout!)
             _campPropsRoot = new GameObject("CampProps_MejaKafeDanGerbang");
             _campPropsRoot.transform.SetParent(_environmentRoot.transform, false);
 
-            GameObject cafeTable = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cafeTable.name = "MejaKafeKayu";
-            cafeTable.transform.SetParent(_campPropsRoot.transform, false);
-            cafeTable.transform.position = new Vector3(-2.4f, 0.45f, -1.8f);
-            cafeTable.transform.localScale = new Vector3(2.2f, 0.9f, 1.3f);
-            cafeTable.GetComponent<Renderer>().material = M1PlayerController.CreateSafeMaterial(new Color(0.46f, 0.31f, 0.19f));
+            // Center-Left: Meja Kafe Kayu + 2 Bangku + Lentera Jangkar Jiwa
+            CreateBlock("MejaKafeKayu", _campPropsRoot.transform, new Vector3(-2.2f, 0.45f, -1.8f), new Vector3(2.4f, 0.9f, 1.3f), woodMat, keepCollider: true);
+            CreateBlock("BangkuKafe_Utara", _campPropsRoot.transform, new Vector3(-2.2f, 0.25f, -0.85f), new Vector3(2.2f, 0.5f, 0.45f), woodMat, keepCollider: false);
+            CreateBlock("BangkuKafe_Selatan", _campPropsRoot.transform, new Vector3(-2.2f, 0.25f, -2.75f), new Vector3(2.2f, 0.5f, 0.45f), woodMat, keepCollider: false);
 
             GameObject soulLantern = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             soulLantern.name = "JangkarJiwaMeja";
-            Destroy(soulLantern.GetComponent<Collider>());
+            M1PlayerController.RemoveColliderSafe(soulLantern);
             soulLantern.transform.SetParent(_campPropsRoot.transform, false);
-            soulLantern.transform.position = new Vector3(-2.4f, 1.08f, -1.8f);
-            soulLantern.transform.localScale = new Vector3(0.28f, 0.22f, 0.28f);
-            soulLantern.GetComponent<Renderer>().material = M1PlayerController.CreateSafeMaterial(new Color(0.92f, 0.64f, 0.16f));
+            soulLantern.transform.position = new Vector3(-2.2f, 1.12f, -1.8f);
+            soulLantern.transform.localScale = new Vector3(0.32f, 0.24f, 0.32f);
+            soulLantern.GetComponent<Renderer>().sharedMaterial = lanternMat;
 
+            GameObject campLightGo = new GameObject("CampLanternLight");
+            campLightGo.transform.SetParent(_campPropsRoot.transform, false);
+            campLightGo.transform.position = new Vector3(-2.2f, 2.6f, -1.8f);
+            Light campLight = campLightGo.AddComponent<Light>();
+            campLight.type = LightType.Point;
+            campLight.color = new Color(1.0f, 0.72f, 0.32f);
+            campLight.range = 14f;
+            campLight.intensity = 2.2f;
+
+            // 6 Friend Stations around the Camp Perimeter
+            CreateBlock("Pos_1_TendaPedagang", _campPropsRoot.transform, new Vector3(-6.2f, 1.1f, 2.5f), new Vector3(2.8f, 2.2f, 2.6f), tentMat, keepCollider: true);
+            CreateBlock("Pos_2_TungkuPandaiBesi", _campPropsRoot.transform, new Vector3(-5.8f, 0.7f, -5.2f), new Vector3(1.8f, 1.4f, 1.6f), forgeMat, keepCollider: true);
+            CreateBlock("Pos_3_PedestalAhliRune", _campPropsRoot.transform, new Vector3(4.8f, 0.8f, 2.2f), new Vector3(1.2f, 1.6f, 1.2f), runeMat, keepCollider: true);
+            CreateBlock("Pos_4_AltarNecromancer", _campPropsRoot.transform, new Vector3(6.2f, 0.65f, -1.2f), new Vector3(1.8f, 1.3f, 1.1f), wallMat, keepCollider: true);
+            CreateBlock("Pos_5_DapurKoki", _campPropsRoot.transform, new Vector3(3.6f, 0.45f, -5.2f), new Vector3(1.5f, 0.9f, 1.5f), lanternMat, keepCollider: true);
+            CreateBlock("Pos_6_BonekaLatihanPahlawan", _campPropsRoot.transform, new Vector3(-6.5f, 0.95f, -1.5f), new Vector3(0.6f, 1.9f, 0.6f), woodMat, keepCollider: true);
+
+            // North Archway: Gerbang Abyss (Start Run Trigger)
             GameObject gatePad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             gatePad.name = "GerbangAbyss_MulaiRun";
-            Destroy(gatePad.GetComponent<Collider>());
+            M1PlayerController.RemoveColliderSafe(gatePad);
             gatePad.transform.SetParent(_campPropsRoot.transform, false);
             gatePad.transform.position = new Vector3(0f, 0.06f, arenaHalfExtent - 2.2f);
-            gatePad.transform.localScale = new Vector3(3.0f, 0.08f, 3.0f);
-            gatePad.GetComponent<Renderer>().material = M1PlayerController.CreateSafeMaterial(new Color(0.10f, 0.72f, 0.76f));
+            gatePad.transform.localScale = new Vector3(3.2f, 0.08f, 3.2f);
+            gatePad.GetComponent<Renderer>().sharedMaterial = gateMat;
             _campGateTransform = gatePad.transform;
+
+            CreateBlock("GerbangPilar_Kiri", _campPropsRoot.transform, new Vector3(-1.8f, 1.5f, arenaHalfExtent - 1.6f), new Vector3(0.55f, 3.0f, 0.55f), gateMat, keepCollider: false);
+            CreateBlock("GerbangPilar_Kanan", _campPropsRoot.transform, new Vector3(1.8f, 1.5f, arenaHalfExtent - 1.6f), new Vector3(0.55f, 3.0f, 0.55f), gateMat, keepCollider: false);
+            CreateBlock("GerbangAmbang_Atas", _campPropsRoot.transform, new Vector3(0f, 3.1f, arenaHalfExtent - 1.6f), new Vector3(4.3f, 0.45f, 0.65f), gateMat, keepCollider: false);
 
             _doorsRoot = new GameObject("RewardDoors");
             _doorsRoot.transform.SetParent(_environmentRoot.transform, false);
         }
 
-        private void CreateWall(string wallName, Vector3 pos, Vector3 scale, Color color)
+        private static GameObject CreateBlock(
+            string blockName,
+            Transform parent,
+            Vector3 pos,
+            Vector3 scale,
+            Material sharedMat,
+            bool keepCollider)
         {
-            GameObject w = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            w.name = wallName;
-            w.transform.SetParent(_environmentRoot.transform, false);
-            w.transform.position = pos;
-            w.transform.localScale = scale;
-            w.GetComponent<Renderer>().material = M1PlayerController.CreateSafeMaterial(color);
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = blockName;
+            if (!keepCollider) M1PlayerController.RemoveColliderSafe(go);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = sharedMat;
+            return go;
         }
     }
 }

@@ -18,6 +18,8 @@ namespace Miscast.Prototypes.M1
         [SerializeField] private float traumaDecay = 1.8f;
         [SerializeField] private float maxShakeOffset = 0.42f;
 
+        [SerializeField] private Transform initialTarget;
+
         private Camera _camera;
         private Transform _target;
         private M1PlayerController _boundPlayer;
@@ -29,15 +31,20 @@ namespace Miscast.Prototypes.M1
         {
             _camera = GetComponent<Camera>();
             ConfigureCameraDefaults();
+            if (_target == null && initialTarget != null)
+            {
+                _target = initialTarget;
+                SnapToTarget();
+            }
         }
 
-        private void ConfigureCameraDefaults()
+        public void ConfigureCameraDefaults()
         {
+            if (_camera == null) _camera = GetComponent<Camera>();
             if (_camera == null) return;
             _camera.orthographic = true;
             _camera.orthographicSize = orthographicSize;
             _camera.clearFlags = CameraClearFlags.SolidColor;
-            // Calibrated dark mode base #121212 (never pure #000000)
             _camera.backgroundColor = new Color(0.071f, 0.071f, 0.078f);
             _camera.nearClipPlane = 0.3f;
             _camera.farClipPlane = 80f;
@@ -53,10 +60,15 @@ namespace Miscast.Prototypes.M1
 
             _boundPlayer = player;
             _target = player != null ? player.transform : null;
+            initialTarget = _target;
 
+            ConfigureCameraDefaults();
             if (_boundPlayer != null)
             {
-                _boundPlayer.ScreenShakeRequested += AddTrauma;
+                if (Application.isPlaying)
+                {
+                    _boundPlayer.ScreenShakeRequested += AddTrauma;
+                }
                 SnapToTarget();
             }
         }
@@ -76,9 +88,10 @@ namespace Miscast.Prototypes.M1
 
         public void SnapToTarget()
         {
+            if (_target == null && initialTarget != null) _target = initialTarget;
             if (_target == null) return;
             transform.rotation = Quaternion.Euler(pitchDegrees, yawDegrees, 0f);
-            _focusPoint = _target.position;
+            _focusPoint = _target.position + new Vector3(0f, 0.6f, 0f);
             _lastTargetPosition = _target.position;
             transform.position = _focusPoint - transform.forward * distance;
         }
@@ -87,14 +100,12 @@ namespace Miscast.Prototypes.M1
         {
             if (_target == null)
             {
-                return;
+                if (initialTarget != null) _target = initialTarget;
+                else return;
             }
 
             float dt = Time.deltaTime;
-            if (dt <= 0f)
-            {
-                return;
-            }
+            if (dt <= 0f) return;
 
             Vector3 targetPos = _target.position;
             Vector3 approxVel = (targetPos - _lastTargetPosition) / dt;
@@ -116,7 +127,6 @@ namespace Miscast.Prototypes.M1
             Vector3 goalFocus = desiredFocus + lead;
             goalFocus.y = 0.6f;
 
-            // Exponential smoothing: frame-rate independent (camera-systems Pattern 2)
             float t = 1f - Mathf.Exp(-followRate * dt);
             _focusPoint = Vector3.Lerp(_focusPoint, goalFocus, t);
 

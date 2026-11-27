@@ -5,6 +5,7 @@ namespace Miscast.Prototypes.M1
 {
     /// <summary>
     /// Greybox M1 Player Controller implementing docs/features/player-combat & dual-stance.
+    /// Supports both pre-baked Edit-Mode scene hierarchy and dynamic runtime creation for tests.
     /// </summary>
     public class M1PlayerController : MonoBehaviour
     {
@@ -18,18 +19,20 @@ namespace Miscast.Prototypes.M1
         private Renderer _auraRingRenderer;
 
         // Calibrated non-pure RGB colors (Masterbook 4.2)
-        private static readonly Color KitsuneBodyColor = new Color(0.78f, 0.20f, 0.16f); // #C73329 crimson-maroon
-        private static readonly Color KoiBodyColor = new Color(0.14f, 0.35f, 0.65f);     // #2459A6 deep azure
+        public static readonly Color KitsuneBodyColor = new Color(0.78f, 0.20f, 0.16f);
+        public static readonly Color KoiBodyColor = new Color(0.14f, 0.35f, 0.65f);
+        public static readonly Color NavySleeveColor = new Color(0.14f, 0.20f, 0.34f);
+        public static readonly Color SteelBladeColor = new Color(0.76f, 0.79f, 0.84f);
+        public static readonly Color SlashGoldColor = new Color(0.95f, 0.72f, 0.25f);
         private static readonly Color DashFlashColor = new Color(0.92f, 0.90f, 0.84f);
-        private static readonly Color ParryRingColor = new Color(0.08f, 0.78f, 0.80f, 0.65f);
-        private static readonly Color KitsuneRingColor = new Color(0.90f, 0.45f, 0.12f, 0.55f);
+        public static readonly Color ParryRingColor = new Color(0.08f, 0.78f, 0.80f, 0.65f);
+        public static readonly Color KitsuneRingColor = new Color(0.90f, 0.45f, 0.12f, 0.55f);
 
         private int _currentHp;
         private float _bonusDamageMultiplier = 1f;
         private float _arenaHalfExtent = 9.5f;
         private Vector3 _facingDirection = Vector3.forward;
 
-        // Dash state
         private int _dashCharges;
         private float _dashRechargeTimer;
         private bool _isDashing;
@@ -38,15 +41,13 @@ namespace Miscast.Prototypes.M1
         private float _dashIFrameTimer;
         private float _postDashStanceBurstWindowTimer;
 
-        // Attack & combo state
-        private int _comboStep; // 0 = none, 1..3 = active step
+        private int _comboStep;
         private bool _isAttacking;
         private bool _attackHitDelivered;
         private float _attackPhaseTimer;
         private float _comboResetTimer;
         private float _bufferedAttackTimer;
 
-        // Stance & special state
         private StanceType _currentStance = StanceType.Kitsune;
         private float _stanceSwitchCooldownTimer;
         private float _stanceBurstCooldownTimer;
@@ -56,7 +57,6 @@ namespace Miscast.Prototypes.M1
         private float _slashVisualTimer;
         private float _burstVisualTimer;
 
-        // Telemetry counters for BRIEF.md
         public int RoomStanceSwitches { get; private set; }
         public int RunStanceSwitches { get; private set; }
         public int RunStanceBursts { get; private set; }
@@ -95,7 +95,7 @@ namespace Miscast.Prototypes.M1
                 _input = gameObject.AddComponent<M1InputReader>();
             }
 
-            BuildGreyboxVisualsIfMissing();
+            EnsureVisualsBuilt(null);
             ResetForNewRun();
         }
 
@@ -118,7 +118,7 @@ namespace Miscast.Prototypes.M1
         {
             _currentHp = config.playerMaxHp;
             _bonusDamageMultiplier = 1f;
-            _currentStance = StanceType.Kitsune; // Dual Stance Rule 1: always start in Kitsune
+            _currentStance = StanceType.Kitsune;
             _dashCharges = config.maxDashCharges;
             _dashRechargeTimer = 0f;
             _isDashing = false;
@@ -144,18 +144,17 @@ namespace Miscast.Prototypes.M1
             RunStanceBursts = 0;
             RunParrySuccesses = 0;
 
-            RefreshVisualState();
+            if (Application.isPlaying)
+            {
+                RefreshVisualState();
+            }
             HealthChanged?.Invoke(_currentHp, config.playerMaxHp);
             StanceChanged?.Invoke(_currentStance, false);
         }
 
         public void HealPercentage(float pct)
         {
-            if (IsDead)
-            {
-                return;
-            }
-
+            if (IsDead) return;
             int healAmount = Mathf.Max(1, Mathf.RoundToInt(config.playerMaxHp * pct));
             _currentHp = Mathf.Min(config.playerMaxHp, _currentHp + healAmount);
             HealthChanged?.Invoke(_currentHp, config.playerMaxHp);
@@ -239,13 +238,7 @@ namespace Miscast.Prototypes.M1
 
         private void HandleStanceSwitchInput()
         {
-            if (!_input.SwitchStancePressedThisFrame)
-            {
-                return;
-            }
-
-            // Dual Stance Edge Case 4: ignore spam during cooldown without buffering
-            if (_stanceSwitchCooldownTimer > 0f)
+            if (!_input.SwitchStancePressedThisFrame || _stanceSwitchCooldownTimer > 0f)
             {
                 return;
             }
@@ -253,7 +246,6 @@ namespace Miscast.Prototypes.M1
             _currentStance = _currentStance == StanceType.Kitsune ? StanceType.Koi : StanceType.Kitsune;
             _stanceSwitchCooldownTimer = config.stanceSwitchCooldown;
 
-            // Dual Stance Rule 2 & Edge Case 2: cancels active combo & cancels active parry, does NOT cancel dash
             _isAttacking = false;
             _comboStep = 0;
             _comboResetTimer = 0f;
@@ -288,10 +280,7 @@ namespace Miscast.Prototypes.M1
             for (int i = 0; i < hits.Length; i++)
             {
                 M1EnemyHealth enemy = hits[i].GetComponentInParent<M1EnemyHealth>();
-                if (enemy == null || enemy.IsDead)
-                {
-                    continue;
-                }
+                if (enemy == null || enemy.IsDead) continue;
 
                 Vector3 away = enemy.transform.position - transform.position;
                 away.y = 0f;
@@ -316,7 +305,6 @@ namespace Miscast.Prototypes.M1
                 return;
             }
 
-            // Player Combat Rule 3: Dash cancels attack recovery AFTER hit frame lands, and cancels special anytime.
             if (_isAttacking && !_attackHitDelivered)
             {
                 return;
@@ -372,13 +360,11 @@ namespace Miscast.Prototypes.M1
 
             if (_currentStance == StanceType.Koi)
             {
-                // Dual Stance Rule 4: Koi special opens active parry window
                 _koiParryWindowTimer = config.koiParryWindow;
                 CombatEventLogged?.Invoke("Tangkisan Air siap");
             }
             else
             {
-                // Kitsune special: fiery forward cleave + 2 Kitsunebi stacks
                 _slashVisualTimer = 0.20f;
                 MoveClamped(_facingDirection * 1.4f);
                 int dmg = Mathf.RoundToInt(config.kitsuneSpecialDamage * _bonusDamageMultiplier);
@@ -481,10 +467,7 @@ namespace Miscast.Prototypes.M1
             for (int i = 0; i < colliders.Length; i++)
             {
                 M1EnemyHealth enemy = colliders[i].GetComponentInParent<M1EnemyHealth>();
-                if (enemy == null || enemy.IsDead)
-                {
-                    continue;
-                }
+                if (enemy == null || enemy.IsDead) continue;
 
                 Vector3 toEnemy = enemy.transform.position - transform.position;
                 toEnemy.y = 0f;
@@ -492,10 +475,7 @@ namespace Miscast.Prototypes.M1
                 if (dist > 0.35f)
                 {
                     float dot = Vector3.Dot(_facingDirection, toEnemy / dist);
-                    if (dot < halfArcCos)
-                    {
-                        continue;
-                    }
+                    if (dot < halfArcCos) continue;
                 }
 
                 Vector3 pushDir = dist > 0.01f ? (toEnemy / dist) : _facingDirection;
@@ -512,16 +492,10 @@ namespace Miscast.Prototypes.M1
 
         private void StepMovement(float dt)
         {
-            if (_isAttacking && !_attackHitDelivered)
-            {
-                return;
-            }
+            if (_isAttacking && !_attackHitDelivered) return;
 
             Vector3 moveWorld = M1InputReader.IsometricInputToWorld(_input.MoveInput, _mainCamera);
-            if (moveWorld.sqrMagnitude < 0.001f)
-            {
-                return;
-            }
+            if (moveWorld.sqrMagnitude < 0.001f) return;
 
             float speedFactor = _isAttacking ? 0.45f : 1f;
             MoveClamped(moveWorld * (config.moveSpeed * speedFactor * dt));
@@ -541,9 +515,6 @@ namespace Miscast.Prototypes.M1
             transform.position = next;
         }
 
-        /// <summary>
-        /// Called by enemy melee attacks or projectiles. Handles Koi Parry, i-frames, and Koi 25% damage reduction.
-        /// </summary>
         public bool ReceiveIncomingAttack(
             int rawDamage,
             string attackerName,
@@ -551,10 +522,7 @@ namespace Miscast.Prototypes.M1
             out bool wasParried)
         {
             wasParried = false;
-            if (IsDead || rawDamage <= 0)
-            {
-                return false;
-            }
+            if (IsDead || rawDamage <= 0) return false;
 
             if (_koiParryWindowTimer > 0f && _currentStance == StanceType.Koi)
             {
@@ -566,7 +534,7 @@ namespace Miscast.Prototypes.M1
 
                 if (sourceEnemy != null && !sourceEnemy.IsDead)
                 {
-                    Vector3 push = (sourceEnemy.transform.position - transform.position);
+                    Vector3 push = sourceEnemy.transform.position - transform.position;
                     push.y = 0f;
                     sourceEnemy.ApplyDirectDamage(20, "Balasan Tangkisan Koi", push.normalized, 2.5f, ignoreFrontShield: true, canStagger: true);
                 }
@@ -575,10 +543,7 @@ namespace Miscast.Prototypes.M1
                 return false;
             }
 
-            if (IsInvulnerable)
-            {
-                return false;
-            }
+            if (IsInvulnerable) return false;
 
             int finalDamage = _currentStance == StanceType.Koi
                 ? Mathf.Max(1, Mathf.RoundToInt(rawDamage * config.koiDamageTakenMultiplier))
@@ -597,14 +562,8 @@ namespace Miscast.Prototypes.M1
             return true;
         }
 
-        private void BuildGreyboxVisualsIfMissing()
+        public void EnsureVisualsBuilt(Func<string, Color, Material> materialProvider)
         {
-            if (_bodyRenderer != null)
-            {
-                return;
-            }
-
-            // Ensure collider for projectiles/triggers
             CapsuleCollider col = GetComponent<CapsuleCollider>();
             if (col == null)
             {
@@ -614,46 +573,72 @@ namespace Miscast.Prototypes.M1
                 col.center = new Vector3(0f, 0.9f, 0f);
             }
 
+            Transform existingBody = transform.Find("Visual_RaglanTorso");
+            if (existingBody != null)
+            {
+                _bodyRenderer = existingBody.GetComponent<Renderer>();
+                Transform sleeves = transform.Find("Visual_NavyRaglanSleevesAndFacing");
+                if (sleeves != null) _sleeveAccentRenderer = sleeves.GetComponent<Renderer>();
+                Transform slash = transform.Find("Visual_SlashArc");
+                if (slash != null) _weaponSlashRenderer = slash.GetComponent<Renderer>();
+                Transform aura = transform.Find("Visual_StanceAuraOrBurst");
+                if (aura != null) _auraRingRenderer = aura.GetComponent<Renderer>();
+                return;
+            }
+
+            Func<string, Color, Material> matFn = materialProvider ?? ((_, c) => CreateSafeMaterial(c));
+
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             body.name = "Visual_RaglanTorso";
-            Destroy(body.GetComponent<Collider>());
+            RemoveColliderSafe(body);
             body.transform.SetParent(transform, false);
             body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
             body.transform.localScale = new Vector3(0.85f, 0.9f, 0.85f);
             _bodyRenderer = body.GetComponent<Renderer>();
-            _bodyRenderer.material = CreateSafeMaterial(KitsuneBodyColor);
+            _bodyRenderer.sharedMaterial = matFn("Mat_PlayerMaroon", KitsuneBodyColor);
 
             GameObject shoulders = GameObject.CreatePrimitive(PrimitiveType.Cube);
             shoulders.name = "Visual_NavyRaglanSleevesAndFacing";
-            Destroy(shoulders.GetComponent<Collider>());
+            RemoveColliderSafe(shoulders);
             shoulders.transform.SetParent(transform, false);
             shoulders.transform.localPosition = new Vector3(0f, 1.25f, 0.24f);
             shoulders.transform.localScale = new Vector3(0.95f, 0.28f, 0.55f);
             _sleeveAccentRenderer = shoulders.GetComponent<Renderer>();
-            _sleeveAccentRenderer.material = CreateSafeMaterial(new Color(0.14f, 0.20f, 0.34f));
+            _sleeveAccentRenderer.sharedMaterial = matFn("Mat_PlayerNavy", NavySleeveColor);
+
+            GameObject sword = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sword.name = "Visual_KnightSword";
+            RemoveColliderSafe(sword);
+            sword.transform.SetParent(transform, false);
+            sword.transform.localPosition = new Vector3(0.52f, 0.98f, 0.55f);
+            sword.transform.localRotation = Quaternion.Euler(18f, -12f, 0f);
+            sword.transform.localScale = new Vector3(0.08f, 0.12f, 1.35f);
+            sword.GetComponent<Renderer>().sharedMaterial = matFn("Mat_SteelBlade", SteelBladeColor);
 
             GameObject slashArc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             slashArc.name = "Visual_SlashArc";
-            Destroy(slashArc.GetComponent<Collider>());
+            RemoveColliderSafe(slashArc);
             slashArc.transform.SetParent(transform, false);
             slashArc.transform.localPosition = new Vector3(0f, 0.85f, 1.15f);
             slashArc.transform.localScale = new Vector3(2.2f, 0.04f, 1.6f);
             _weaponSlashRenderer = slashArc.GetComponent<Renderer>();
-            _weaponSlashRenderer.material = CreateSafeMaterial(new Color(0.95f, 0.72f, 0.25f));
+            _weaponSlashRenderer.sharedMaterial = matFn("Mat_SlashGold", SlashGoldColor);
             slashArc.SetActive(false);
 
             GameObject auraRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             auraRing.name = "Visual_StanceAuraOrBurst";
-            Destroy(auraRing.GetComponent<Collider>());
+            RemoveColliderSafe(auraRing);
             auraRing.transform.SetParent(transform, false);
             auraRing.transform.localPosition = new Vector3(0f, 0.06f, 0f);
             auraRing.transform.localScale = new Vector3(1.5f, 0.02f, 1.5f);
             _auraRingRenderer = auraRing.GetComponent<Renderer>();
-            _auraRingRenderer.material = CreateSafeMaterial(KitsuneRingColor);
+            _auraRingRenderer.sharedMaterial = matFn("Mat_AuraKitsune", KitsuneRingColor);
         }
 
         private void RefreshVisualState()
         {
+            if (!Application.isPlaying) return;
+
             if (_bodyRenderer != null)
             {
                 Color baseCol = _currentStance == StanceType.Kitsune ? KitsuneBodyColor : KoiBodyColor;
@@ -701,6 +686,14 @@ namespace Miscast.Prototypes.M1
                     ApplyMaterialColor(_auraRingRenderer.material, _currentStance == StanceType.Kitsune ? KitsuneRingColor : new Color(0.18f, 0.50f, 0.85f, 0.5f));
                 }
             }
+        }
+
+        public static void RemoveColliderSafe(GameObject go)
+        {
+            Collider c = go.GetComponent<Collider>();
+            if (c == null) return;
+            if (Application.isPlaying) Destroy(c);
+            else DestroyImmediate(c);
         }
 
         public static Material CreateSafeMaterial(Color color)

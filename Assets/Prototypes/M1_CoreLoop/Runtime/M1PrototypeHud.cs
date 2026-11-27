@@ -7,26 +7,22 @@ namespace Miscast.Prototypes.M1
 {
     /// <summary>
     /// Event-driven uGUI HUD for Prototype M1.
-    /// Follows game-ui-ux (1920x1080 CanvasScaler, anchors, events) & user global design rules:
-    /// - Calibrated dark tokens (#121212 -> #1E1E1E, #E0E0E0 primary ink, #A0A0A0 secondary ink, no pure #000000/#FF0000)
-    /// - Status shown with 6px geometric dot + plain semantic text (zero pastel pill backgrounds)
-    /// - Concise natural Indonesian copy, zero ALL_CAPS, zero em-dashes.
+    /// Supports both Edit-Mode pre-baked Canvas hierarchy and dynamic runtime creation.
     /// </summary>
     public class M1PrototypeHud : MonoBehaviour
     {
         private M1PlayerController _player;
         private M1RunManager _runManager;
 
-        // Calibrated Masterbook Dark Mode tokens
-        private static readonly Color CardSurface = new Color32(30, 30, 30, 236);       // #1E1E1E (1dp)
-        private static readonly Color ModalSurface = new Color32(46, 46, 46, 245);      // #2E2E2E (8dp)
-        private static readonly Color HairlineBorder = new Color32(56, 62, 74, 255);    // >= 3:1 subtle border
-        private static readonly Color PrimaryInk = new Color32(224, 224, 224, 255);     // #E0E0E0
-        private static readonly Color SecondaryInk = new Color32(160, 160, 160, 255);   // #A0A0A0
-        private static readonly Color KitsuneSemantic = new Color32(224, 92, 74, 255);  // Calibrated warm red
-        private static readonly Color KoiSemantic = new Color32(90, 168, 236, 255);     // Calibrated azure
-        private static readonly Color SafeSemantic = new Color32(55, 202, 80, 255);     // #37CA50
-        private static readonly Color WarningSemantic = new Color32(255, 184, 30, 255); // #FFB81E
+        private static readonly Color CardSurface = new Color32(30, 30, 30, 236);
+        private static readonly Color ModalSurface = new Color32(46, 46, 46, 245);
+        private static readonly Color HairlineBorder = new Color32(56, 62, 74, 255);
+        private static readonly Color PrimaryInk = new Color32(224, 224, 224, 255);
+        private static readonly Color SecondaryInk = new Color32(160, 160, 160, 255);
+        private static readonly Color KitsuneSemantic = new Color32(224, 92, 74, 255);
+        private static readonly Color KoiSemantic = new Color32(90, 168, 236, 255);
+        private static readonly Color SafeSemantic = new Color32(55, 202, 80, 255);
+        private static readonly Color WarningSemantic = new Color32(255, 184, 30, 255);
         private static readonly Color HpBarTrack = new Color32(48, 52, 60, 255);
         private static readonly Color HpBarFill = new Color32(208, 62, 54, 255);
 
@@ -62,20 +58,26 @@ namespace Miscast.Prototypes.M1
             _player = player;
             _runManager = runManager;
 
-            BuildCanvasIfMissing();
+            EnsureHudBuilt();
 
             if (_player != null)
             {
-                _player.HealthChanged += OnHealthChanged;
-                _player.StanceChanged += OnStanceChanged;
-                _player.CombatEventLogged += OnCombatEventLogged;
-                OnHealthChanged(_player.CurrentHp, _player.MaxHp);
+                if (Application.isPlaying)
+                {
+                    _player.HealthChanged += OnHealthChanged;
+                    _player.StanceChanged += OnStanceChanged;
+                    _player.CombatEventLogged += OnCombatEventLogged;
+                }
+                OnHealthChanged(_player.MaxHp, _player.MaxHp);
                 OnStanceChanged(_player.CurrentStance, false);
             }
 
             if (_runManager != null)
             {
-                _runManager.StateChanged += RefreshRunAndTelemetryPanel;
+                if (Application.isPlaying)
+                {
+                    _runManager.StateChanged += RefreshRunAndTelemetryPanel;
+                }
                 RefreshRunAndTelemetryPanel();
             }
         }
@@ -101,10 +103,7 @@ namespace Miscast.Prototypes.M1
 
         private void Update()
         {
-            if (_player == null || _cooldownsText == null)
-            {
-                return;
-            }
+            if (_player == null || _cooldownsText == null) return;
 
             string dashStatus = _player.DashCharges > 0
                 ? "Siap"
@@ -162,10 +161,7 @@ namespace Miscast.Prototypes.M1
 
         private void RefreshRunAndTelemetryPanel()
         {
-            if (_runManager == null || _phaseLabelText == null)
-            {
-                return;
-            }
+            if (_runManager == null || _phaseLabelText == null) return;
 
             switch (_runManager.Phase)
             {
@@ -226,10 +222,32 @@ namespace Miscast.Prototypes.M1
             }
         }
 
-        private void BuildCanvasIfMissing()
+        public void EnsureHudBuilt()
         {
-            if (_hpValueText != null)
+            if (_hpValueText != null) return;
+
+            Transform existingHp = transform.Find("CombatCard/HpText");
+            if (existingHp != null)
             {
+                _hpValueText = existingHp.GetComponent<Text>();
+                _hpFillImage = transform.Find("CombatCard/HpTrack/HpFill")?.GetComponent<Image>();
+                _stanceDotImage = transform.Find("CombatCard/StanceDot")?.GetComponent<Image>();
+                _stanceLabelText = transform.Find("CombatCard/StanceLabel")?.GetComponent<Text>();
+                _cooldownsText = transform.Find("CombatCard/CooldownsText")?.GetComponent<Text>();
+                _combatLogText = transform.Find("CombatCard/CombatLogText")?.GetComponent<Text>();
+
+                _phaseDotImage = transform.Find("TelemetryCard/PhaseDot")?.GetComponent<Image>();
+                _phaseLabelText = transform.Find("TelemetryCard/PhaseLabel")?.GetComponent<Text>();
+                _telemetryText = transform.Find("TelemetryCard/TelemetryBody")?.GetComponent<Text>();
+                _controlsHintText = transform.Find("ControlsHintBar/HintText")?.GetComponent<Text>();
+
+                Transform summary = transform.Find("RunSummaryCard");
+                if (summary != null)
+                {
+                    _summaryOverlayCard = summary.gameObject;
+                    _summaryTitleText = summary.Find("SummaryTitle")?.GetComponent<Text>();
+                    _summaryBodyText = summary.Find("SummaryBody")?.GetComponent<Text>();
+                }
                 return;
             }
 
@@ -250,10 +268,15 @@ namespace Miscast.Prototypes.M1
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            // Top-Left Combat Card (padding 16px, 8pt spacing grid)
+            if (GetComponent<GraphicRaycaster>() == null)
+            {
+                gameObject.AddComponent<GraphicRaycaster>();
+            }
+
             RectTransform leftCard = CreateCard("CombatCard", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(520f, 176f), CardSurface);
 
             _hpValueText = CreateText("HpText", leftCard, new Vector2(16f, -16f), new Vector2(488f, 24f), 18, FontStyle.Bold, PrimaryInk);
+            _hpValueText.text = "HP 50 / 50";
             RectTransform hpTrack = CreateRect("HpTrack", leftCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -46f), new Vector2(488f, 12f));
             hpTrack.gameObject.AddComponent<Image>().color = HpBarTrack;
 
@@ -267,25 +290,26 @@ namespace Miscast.Prototypes.M1
             _hpFillImage = hpFillObj.GetComponent<Image>();
             _hpFillImage.color = HpBarFill;
 
-            // 6px geometric status dot + plain semantic label (NO pill background!)
             _stanceDotImage = CreateDot("StanceDot", leftCard, new Vector2(16f, -74f), KitsuneSemantic);
             _stanceLabelText = CreateText("StanceLabel", leftCard, new Vector2(30f, -66f), new Vector2(474f, 24f), 16, FontStyle.Bold, KitsuneSemantic);
+            _stanceLabelText.text = "Stance Kitsune (Api, serang cepat + bakar)";
             _cooldownsText = CreateText("CooldownsText", leftCard, new Vector2(16f, -96f), new Vector2(488f, 44f), 14, FontStyle.Normal, SecondaryInk);
+            _cooldownsText.text = "Dash: Siap   ·   Tebasan Api: Siap\nLedakan Stance: Siap usai dash";
             _combatLogText = CreateText("CombatLogText", leftCard, new Vector2(16f, -144f), new Vector2(488f, 22f), 14, FontStyle.Normal, PrimaryInk);
             _combatLogText.text = _latestCombatNote;
 
-            // Top-Right Run & Telemetry Card
             RectTransform rightCard = CreateCard("TelemetryCard", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -24f), new Vector2(540f, 176f), CardSurface);
             _phaseDotImage = CreateDot("PhaseDot", rightCard, new Vector2(16f, -24f), SafeSemantic);
             _phaseLabelText = CreateText("PhaseLabel", rightCard, new Vector2(30f, -16f), new Vector2(494f, 24f), 17, FontStyle.Bold, SafeSemantic);
+            _phaseLabelText.text = "Kemah Dasar Abyss (Meja Kafe)";
             _telemetryText = CreateText("TelemetryBody", rightCard, new Vector2(16f, -48f), new Vector2(508f, 112f), 14, FontStyle.Normal, SecondaryInk);
+            _telemetryText.text = "Musuh aktif: 0   ·   Seed: -\nKoin run: 0   ·   Potongan Foto (tersimpan): 0\nGanti stance ruangan ini: 0 (target >= 3)\nLedakan Stance: 0   ·   Tangkisan Koi: 0";
 
-            // Bottom Hint Bar
             RectTransform bottomCard = CreateCard("ControlsHintBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1120f, 44f), CardSurface);
             _controlsHintText = CreateText("HintText", bottomCard, new Vector2(16f, -10f), new Vector2(1088f, 24f), 15, FontStyle.Normal, SecondaryInk);
             _controlsHintText.alignment = TextAnchor.MiddleCenter;
+            _controlsHintText.text = "Maju ke Gerbang Abyss sian di utara (atau tekan E di dekatnya) untuk mulai pendakian 5 ruangan";
 
-            // Center Death / Clear Summary Card
             RectTransform summaryRt = CreateCard("RunSummaryCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 184f), ModalSurface);
             _summaryTitleText = CreateText("SummaryTitle", summaryRt, new Vector2(24f, -24f), new Vector2(632f, 32f), 22, FontStyle.Bold, PrimaryInk);
             _summaryBodyText = CreateText("SummaryBody", summaryRt, new Vector2(24f, -64f), new Vector2(632f, 96f), 16, FontStyle.Normal, SecondaryInk);
