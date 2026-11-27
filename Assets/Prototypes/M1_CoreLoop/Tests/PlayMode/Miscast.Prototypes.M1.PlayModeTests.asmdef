@@ -1,0 +1,23 @@
+{
+  "name": "Miscast.Prototypes.M1.PlayModeTests",
+  "rootNamespace": "Miscast.Prototypes.M1.Tests",
+  "references": [
+    "UnityEngine.TestRunner",
+    "Miscast.Prototypes.M1",
+    "Unity.InputSystem",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
