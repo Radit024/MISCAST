@@ -1,0 +1,41 @@
+{
+  "assetName": "Prop_ForestGate",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Prop_ForestGate.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Prop_ForestGate.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Prop_Biome1_GatesAndShrine.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:53.218812+00:00",
+  "hasArmature": false,
+  "clips": [],
+  "materials": [
+    "Mat_Biome1_AgedMarble",
+    "Mat_Biome1_Bark",
+    "Mat_Biome1_CyanRune",
+    "Mat_Biome1_DarkStone",
+    "Mat_Biome1_DeepBark",
+    "Mat_Biome1_Moss"
+  ],
+  "triangleCount": 10304,
+  "worldBounds": {
+    "min": [
+      -1.7963,
+      -0.6701,
+      -0.0524
+    ],
+    "max": [
+      1.5788,
+      0.6619,
+      3.4171
+    ],
+    "size": [
+      3.3751,
+      1.332,
+      3.4695
+    ],
+    "center": [
+      -0.1087,
+      -0.0041,
+      1.6823
+    ]
+  }
+}

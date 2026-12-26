@@ -2,34 +2,34 @@ Shader "MISCAST/URP/SumiInkCelOutline"
 {
     Properties
     {
-        [MainTexture] [Tooltip("Optional hand-painted gouache albedo texture")]
-        _BaseMap ("Albedo Map", 2D) = "white" {}
+        // Optional hand-painted gouache albedo texture
+        [MainTexture] _BaseMap ("Albedo Map", 2D) = "white" {}
 
-        [MainColor] [Tooltip("Flat material base color (25% grounded value role)")]
-        _BaseColor ("Base Color", Color) = (0.5, 0.16, 0.18, 1)
+        // Flat material base color (25% grounded value role)
+        [MainColor] _BaseColor ("Base Color", Color) = (0.5, 0.16, 0.18, 1)
 
-        [Tooltip("Cool cavern gouache shadow multiplier (70% shadow integration)")]
+        // Cool cavern gouache shadow multiplier (70% shadow integration)
         _ShadowTint ("Chiaroscuro Shadow Tint", Color) = (0.34, 0.32, 0.42, 1)
 
-        [Tooltip("Cel-band threshold along N dot L")]
+        // Cel-band threshold along N dot L
         _ShadowThreshold ("Shadow Threshold", Range(-0.3, 0.5)) = 0.06
 
-        [Tooltip("Softness of gouache brush transition edge")]
+        // Softness of gouache brush transition edge
         _ShadowSoftness ("Shadow Edge Softness", Range(0.005, 0.25)) = 0.045
 
-        [HDR] [Tooltip("5% focal rim accent (foxfire ember or cyan Koi mist)")]
-        _RimColor ("Stance Rim Accent", Color) = (0.0, 0.0, 0.0, 0.0)
+        // 5% focal rim accent (foxfire ember or cyan Koi mist)
+        [HDR] _RimColor ("Stance Rim Accent", Color) = (0.0, 0.0, 0.0, 0.0)
 
-        [Tooltip("Sharpness of directional rim highlight")]
+        // Sharpness of directional rim highlight
         _RimPower ("Rim Power", Range(1.0, 8.0)) = 3.6
 
-        [Tooltip("Inner ink crease darkening near grazing silhouettes")]
+        // Inner ink crease darkening near grazing silhouettes
         _InnerInkStrength ("Inner Ink Crease", Range(0.0, 1.0)) = 0.28
 
-        [Tooltip("Sumi-ink outline color (never pure #000000)")]
+        // Sumi-ink outline color (never pure #000000)
         _OutlineColor ("Sumi Ink Outline Color", Color) = (0.055, 0.058, 0.072, 1)
 
-        [Tooltip("Base world-space thickness of tapered sumi-ink outline")]
+        // Base world-space thickness of tapered sumi-ink outline
         _OutlineWidth ("Outline Width (Meters)", Range(0.0, 0.03)) = 0.0075
     }
 
@@ -84,6 +84,7 @@ Shader "MISCAST/URP/SumiInkCelOutline"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                half4 color       : COLOR; // painted shading from Blender; white when the mesh has none
                 float2 uv         : TEXCOORD0;
             };
 
@@ -93,6 +94,7 @@ Shader "MISCAST/URP/SumiInkCelOutline"
                 float2 uv          : TEXCOORD0;
                 float3 normalWS    : TEXCOORD1;
                 float3 positionWS  : TEXCOORD2;
+                half3 paint        : TEXCOORD3;
             };
 
             Varyings VertLit(Attributes IN)
@@ -103,12 +105,14 @@ Shader "MISCAST/URP/SumiInkCelOutline"
                 OUT.positionWS  = posInputs.positionWS;
                 OUT.normalWS    = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv          = TRANSFORM_TEX(IN.uv, _BaseMap);
+                OUT.paint       = IN.color.rgb;
                 return OUT;
             }
 
             half4 FragLit(Varyings IN) : SV_Target
             {
                 half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
+                texCol.rgb *= IN.paint;
                 float3 N = normalize(IN.normalWS);
                 float3 V = GetWorldSpaceNormalizeViewDir(IN.positionWS);
 

@@ -5,6 +5,8 @@ namespace Miscast.Game
 {
     public class EnemyHealth : MonoBehaviour
     {
+        public const string BurnSource = "Bakar Kitsunebi";
+
         private string _displayName = "Enemy";
         private int _maxHp = 35;
         private int _currentHp = 35;
@@ -70,7 +72,7 @@ namespace Miscast.Game
                 if (whole >= 1)
                 {
                     _burnAccumulator -= whole;
-                    ApplyDamage(whole, "Bakar Kitsunebi", Vector3.zero, 0f, ignoreFrontShield: true, canStagger: false);
+                    ApplyDamage(whole, BurnSource, Vector3.zero, 0f, ignoreFrontShield: true, canStagger: false);
                 }
             }
         }

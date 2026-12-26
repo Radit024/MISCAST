@@ -27,6 +27,7 @@ MonoBehaviour:
   frontShielded: 0
   isTwoPhaseBoss: 1
   phase2HpThreshold: 0.5
+  spritePrefab: {fileID: 4648816426763618334, guid: b72565bc500a9464d89203eab5286d68, type: 3}
   bodyScale: {x: 1.55, y: 3.1, z: 1.55}
   primaryColor: {r: 0.3, g: 0.46, b: 0.34, a: 1}
   accentColor: {r: 0.42, g: 0.92, b: 0.6, a: 1}

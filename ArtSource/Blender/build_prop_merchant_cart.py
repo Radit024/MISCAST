@@ -1,194 +1,169 @@
 """
-Procedural Stylized 3D Prop Set Builder: Prop_MerchantCart (MISCAST - Room 9 Traveling Shop)
-Design spec (docs/features/merchant/design.md):
-  - Timber merchant stall/cart with maroon & navy striped fabric awning, brass lantern, spoked wooden wheels
-  - Plus 3 distinct, clearly readable shop items displayed on the counter (separate named objects for per-slot pickup!):
-      1. Prop_WarmCoffee       (steaming camp ceramic coffee mug + saucer)
-      2. Prop_SpiritScroll     (rolled crimson-and-gold Spirit Contract scroll with shimenawa cord)
-      3. Prop_FlashWhetstone   (faceted cyan-glowing lightning sharpening stone on leather wrap)
-  - Grounded cleanly at Z=0.0, facing -Y, Chiaroscuro 70/25/5 palette
+Prop_MerchantCart: the room 9 travelling shop (merchant/design.md).
+
+The cart and its three goods are separate objects, each pivoting at its base:
+Kopi Hangat (Prop_WarmCoffee), Gulungan Kontrak Roh (Prop_SpiritScroll), Batu Asah (Prop_FlashWhetstone).
 """
 
-import math
-import bpy
-import bmesh
-from mathutils import Euler, Matrix, Vector
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from miscast_model_kit import *  # noqa: E402,F403
 
 
-def srgb_hex_to_linear(hex_rgb, alpha=1.0):
-    clean = hex_rgb.strip().lstrip("#")
-    r = int(clean[0:2], 16) / 255.0
-    g = int(clean[2:4], 16) / 255.0
-    b = int(clean[4:6], 16) / 255.0
-
-    def ch(x):
-        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-
-    return (ch(r), ch(g), ch(b), alpha)
-
-
-def make_mat(name, hex_rgb, roughness=0.84, metallic=0.0, emission_strength=0.0):
-    mat = bpy.data.materials.new(name=name)
-    lin = srgb_hex_to_linear(hex_rgb, 1.0)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = lin
-        bsdf.inputs["Roughness"].default_value = roughness
-        bsdf.inputs["Metallic"].default_value = metallic
-        if emission_strength > 0.0 and "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = lin
-            bsdf.inputs["Emission Strength"].default_value = emission_strength
-    mat.diffuse_color = lin
-    return mat
-
-
-def add_box(bm, center, size, rot_euler=None, mat_index=0):
-    res = bmesh.ops.create_cube(bm, size=1.0)
-    verts = res["verts"]
-    smat = Matrix.Diagonal((size[0], size[1], size[2], 1.0))
-    rmat = rot_euler.to_matrix().to_4x4() if rot_euler else Matrix.Identity(4)
-    tmat = Matrix.Translation(center)
-    bmesh.ops.transform(bm, matrix=tmat @ rmat @ smat, verts=verts)
-    for f in {f for v in verts for f in v.link_faces}:
-        f.material_index = mat_index
-
-
-def add_cylinder(bm, center, radius, depth, rot_euler=None, mat_index=0, seg=14):
-    res = bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=seg, radius1=radius, radius2=radius, depth=depth)
-    verts = res["verts"]
-    rmat = rot_euler.to_matrix().to_4x4() if rot_euler else Matrix.Identity(4)
-    bmesh.ops.transform(bm, matrix=Matrix.Translation(center) @ rmat, verts=verts)
-    for f in {f for v in verts for f in v.link_faces}:
-        f.material_index = mat_index
-
-
-def finalize_mesh(name, bm, mat_list, collection, smooth=False):
-    mesh = bpy.data.meshes.new(name + "_Mesh")
-    bm.normal_update()
-    bm.to_mesh(mesh)
-    bm.free()
-    if smooth:
-        for p in mesh.polygons:
-            p.use_smooth = True
-    obj = bpy.data.objects.new(name, mesh)
-    collection.objects.link(obj)
-    for m in mat_list:
-        obj.data.materials.append(m)
-    return obj
-
-
-def build_cart(mats, collection):
-    # 0=dark_wood, 1=warm_wood, 2=maroon_cloth, 3=navy_cloth, 4=brass_gold, 5=lantern_glow, 6=iron
-    bm = bmesh.new()
-
-    # Main timber counter chest (Z: 0.34 .. 0.94)
-    add_box(bm, Vector((0.0, 0.0, 0.62)), (1.96, 0.88, 0.56), mat_index=0)
-    # Beveled warm-wood tabletop counter overhang (Z: 0.90 .. 0.98)
-    add_box(bm, Vector((0.0, -0.02, 0.94)), (2.14, 1.02, 0.08), mat_index=1)
-    # Front timber framing & brass corner bands
-    for sx in (-0.94, 0.0, 0.94):
-        add_box(bm, Vector((sx, -0.45, 0.62)), (0.09, 0.05, 0.58), mat_index=1)
-    add_box(bm, Vector((0.0, -0.455, 0.36)), (1.98, 0.05, 0.08), mat_index=6)
-
-    # Support legs grounded cleanly at Z=0.0 + two spoked cart wheels on sides
-    for sx in (-0.86, 0.86):
-        add_box(bm, Vector((sx, 0.32, 0.18)), (0.10, 0.10, 0.36), mat_index=0)
-        add_box(bm, Vector((sx, -0.32, 0.18)), (0.10, 0.10, 0.36), mat_index=0)
-    # Two spoked iron-rimmed wheels touching Z=0.0 (radius 0.36 -> center Z=0.36)
-    for side in (-1.0, 1.0):
-        wx = side * 1.04
-        wrot = Euler((0, math.radians(90), 0), "XYZ")
-        add_cylinder(bm, Vector((wx, 0.0, 0.36)), 0.36, 0.08, wrot, mat_index=6, seg=18)
-        add_cylinder(bm, Vector((wx, 0.0, 0.36)), 0.30, 0.09, wrot, mat_index=1, seg=18)
-        add_cylinder(bm, Vector((wx, 0.0, 0.36)), 0.10, 0.12, wrot, mat_index=4, seg=12)
-
-    # Four canopy support posts (Z: 0.94 .. 2.28)
-    for sx in (-0.96, 0.96):
-        add_box(bm, Vector((sx, -0.40, 1.56)), (0.08, 0.08, 1.24), mat_index=0)
-        add_box(bm, Vector((sx, 0.40, 1.66)), (0.08, 0.08, 1.44), mat_index=0)
-    # Crossbeam & side rafters
-    add_box(bm, Vector((0.0, -0.40, 2.16)), (2.06, 0.08, 0.08), mat_index=1)
-    add_box(bm, Vector((0.0, 0.40, 2.36)), (2.06, 0.08, 0.08), mat_index=1)
-
-    # Sloped Striped Maroon & Navy Awning Canopy (7 alternating cloth slats + hanging scalloped valance)
-    roof_rot = Euler((math.radians(-13), 0, 0), "XYZ")
-    for i in range(7):
-        rx = -0.96 + i * 0.32
-        mi = 2 if i % 2 == 0 else 3
-        add_box(bm, Vector((rx, 0.0, 2.28)), (0.315, 1.24, 0.06), roof_rot, mat_index=mi)
-        # Front hanging valance flap
-        add_box(bm, Vector((rx, -0.60, 2.04)), (0.30, 0.04, 0.22), mat_index=mi)
-
-    # Hanging Brass Soul-Lantern at Front-Right Post (-X) casting warm focal beacon!
-    add_box(bm, Vector((-1.10, -0.42, 2.08)), (0.28, 0.05, 0.05), mat_index=6)
-    add_cylinder(bm, Vector((-1.22, -0.42, 1.88)), 0.095, 0.20, mat_index=5, seg=10)
-    add_cylinder(bm, Vector((-1.22, -0.42, 1.99)), 0.125, 0.05, mat_index=4, seg=10)
-    add_cylinder(bm, Vector((-1.22, -0.42, 1.77)), 0.115, 0.04, mat_index=4, seg=10)
-
-    # Wooden crate prop tucked beside cart at Z=0.0
-    add_box(bm, Vector((1.38, 0.12, 0.24)), (0.46, 0.46, 0.48), Euler((0, 0, math.radians(14)), "XYZ"), mat_index=1)
-
-    mat_list = [mats["dark_wood"], mats["warm_wood"], mats["maroon_cloth"], mats["navy_cloth"], mats["brass_gold"], mats["lantern_glow"], mats["iron"]]
-    return finalize_mesh("Prop_MerchantCart", bm, mat_list, collection, smooth=False)
-
-
-def build_shop_items(mats, collection):
-    # 1. Prop_WarmCoffee (counter left: X=-0.58, Z=0.98)
-    bm_c = bmesh.new()
-    add_cylinder(bm_c, Vector((0, 0, 0.015)), 0.12, 0.03, mat_index=0, seg=14)
-    add_cylinder(bm_c, Vector((0, 0, 0.10)), 0.085, 0.16, mat_index=0, seg=14)
-    add_cylinder(bm_c, Vector((0, 0, 0.165)), 0.072, 0.035, mat_index=1, seg=14)  # rich coffee top
-    add_box(bm_c, Vector((0.10, 0, 0.10)), (0.06, 0.03, 0.10), mat_index=0)  # handle
-    coffee = finalize_mesh("Prop_WarmCoffee", bm_c, [mats["ceramic"], mats["coffee_glow"]], collection, smooth=True)
-    coffee.location = Vector((-0.58, -0.10, 0.98))
-
-    # 2. Prop_SpiritScroll (counter center: X=0.0, Z=0.98)
-    bm_s = bmesh.new()
-    srot = Euler((0, math.radians(90), math.radians(-12)), "XYZ")
-    add_cylinder(bm_s, Vector((0, 0, 0.065)), 0.062, 0.36, srot, mat_index=0, seg=14)
-    add_cylinder(bm_s, Vector((0, 0, 0.065)), 0.068, 0.08, srot, mat_index=1, seg=14)  # maroon seal band
-    add_cylinder(bm_s, Vector((0, 0, 0.065)), 0.024, 0.44, srot, mat_index=2, seg=10)  # brass roller ends
-    scroll = finalize_mesh("Prop_SpiritScroll", bm_s, [mats["parchment"], mats["maroon_cloth"], mats["brass_gold"]], collection, smooth=True)
-    scroll.location = Vector((0.0, -0.10, 0.98))
-
-    # 3. Prop_FlashWhetstone (counter right: X=0.58, Z=0.98)
-    bm_w = bmesh.new()
-    add_box(bm_w, Vector((0, 0, 0.055)), (0.28, 0.14, 0.09), Euler((0, 0, math.radians(16)), "XYZ"), mat_index=0)
-    add_box(bm_w, Vector((0, 0, 0.095)), (0.20, 0.05, 0.04), Euler((0, 0, math.radians(16)), "XYZ"), mat_index=1)  # glowing cyan rune vein
-    whet = finalize_mesh("Prop_FlashWhetstone", bm_w, [mats["iron"], mats["whetstone_glow"]], collection, smooth=False)
-    whet.location = Vector((0.58, -0.10, 0.98))
-
-    return coffee, scroll, whet
+def ring(c, r, tube_r, axis="X", seg=8, n=16):
+    pts = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        u, w = math.cos(a) * r, math.sin(a) * r
+        pts.append({"X": (c[0], c[1] + u, c[2] + w), "Z": (c[0] + u, c[1] + w, c[2]), "Y": (c[0] + u, c[1], c[2] + w)}[axis])
+    up = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}[axis]
+    return tube(pts, tube_r, seg=seg, sub=1, closed=True, up=up)
 
 
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.render.fps = 30
-    scene.unit_settings.system = "METRIC"
-    scene.unit_settings.scale_length = 1.0
+    m = Model("Prop_MerchantCart", 1.4)
+    TOP = 0.98
+    m.layout = {"Prop_MerchantCart": (0, 0, 0), "Prop_WarmCoffee": (-0.52, -0.30, TOP), "Prop_SpiritScroll": (0.0, -0.32, TOP), "Prop_FlashWhetstone": (0.52, -0.30, TOP)}
+    M = m.material
+    M("wood", "Mat_Cart_Timber", "#6A4A30")
+    M("dark", "Mat_Cart_DarkTimber", "#3C2A1E")
+    M("maroon", "Mat_Cart_AwningMaroon", "#742A2E")
+    M("cream", "Mat_Cart_AwningNavy", "#27374F")
+    M("brass", "Mat_Cart_Brass", "#B98A3A", metallic=0.5, rough=0.4)
+    M("iron", "Mat_Cart_Iron", "#3A3D42", metallic=0.4)
+    M("cloth", "Mat_Cart_SackCloth", "#8F7B58")
+    M("lamp", "Mat_Cart_LanternGlow", "#FFC45A", glow=4)
+    M("mug", "Mat_Item_Ceramic", "#C9BFA8", rough=0.4)
+    M("coffee", "Mat_Item_Coffee", "#3A2015")
+    M("steam", "Mat_Item_Steam", "#D8D4CC", glow=0.6)
+    M("paper", "Mat_Item_Parchment", "#D0BC8E")
+    M("seal", "Mat_Item_CrimsonSeal", "#96272C")
+    M("rope", "Mat_Item_ShimenawaRope", "#B59A62")
+    M("stone", "Mat_Item_Whetstone", "#5C6E7A")
+    M("spark", "Mat_Item_FlashSpark", "#6FEBFF", glow=5)
+    M("leather", "Mat_Item_Leather", "#5A3B27")
+    rnd = random.Random(3)
+    C = dict(obj="Prop_MerchantCart")
 
-    col = bpy.data.collections.new("MISCAST_Prop_MerchantCart")
-    scene.collection.children.link(col)
+    # Counter box with plank faces.
+    for i in range(6):
+        x = -0.80 + i * 0.32
+        m.add(box((x, -0.40, 0.68), (0.305, 0.045, 0.46 + rnd.uniform(-0.012, 0.012)), (0, rnd.uniform(-0.6, 0.6), 0), 0.010), "wood", tint=lambda c, n, v=rnd.uniform(0.75, 1): (v, v, v), **C)
+        m.add(box((x, 0.40, 0.68), (0.305, 0.045, 0.46), bevel=0.010), "wood", tint=lambda c, n, v=rnd.uniform(0.7, 0.95): (v, v, v), **C)
+    for s in (1, -1):
+        for k in range(2):
+            m.add(box((s * 0.945, -0.2 + k * 0.4, 0.68), (0.045, 0.385, 0.46), bevel=0.010), "wood", tint=lambda c, n: (0.85, 0.85, 0.85), **C)
+        for y in (-0.42, 0.42):
+            m.add(box((s * 0.955, y, 1.14), (0.070, 0.070, 1.44), bevel=0.012), "dark", **C)
+            m.add(box((s * 0.965, y, 0.55), (0.080, 0.080, 0.045), bevel=0.008), "brass", **C)
+    for i in range(4):
+        m.add(box((0, -0.375 + i * 0.25, TOP - 0.03), (2.06, 0.242, 0.060), (0, 0, rnd.uniform(-0.3, 0.3)), 0.012), "wood", tint=lambda c, n, v=rnd.uniform(0.82, 1): (v, v, v), **C)
+    for z in (0.49, 0.88):
+        m.add(box((0, -0.428, z), (1.90, 0.026, 0.050), bevel=0.007), "dark", **C)
+    m.add(tube([(0.085 * math.cos(a), -0.440, 0.69 + 0.085 * math.sin(a)) for a in [k * math.pi / 7 for k in range(14)]], 0.013, seg=7, sub=2, closed=True), "brass", ao=0.2, **C)
+    m.add(ball((0, -0.436, 0.69), (0.042, 0.016, 0.042), seg=12, rings=6), "brass", ao=0.2, **C)
 
-    mats = {
-        "dark_wood": make_mat("Mat_Cart_DarkWood", "#2B2019", roughness=0.88),
-        "warm_wood": make_mat("Mat_Cart_WarmWood", "#573E2B", roughness=0.82),
-        "maroon_cloth": make_mat("Mat_Cart_MaroonCloth", "#7E262B", roughness=0.86),
-        "navy_cloth": make_mat("Mat_Cart_NavyCloth", "#22324D", roughness=0.86),
-        "brass_gold": make_mat("Mat_Cart_BrassGold", "#C99A3B", roughness=0.38, metallic=0.68),
-        "lantern_glow": make_mat("Mat_Cart_LanternGlow", "#FFBD59", roughness=0.22, emission_strength=3.2),
-        "iron": make_mat("Mat_Cart_Iron", "#2B2F36", roughness=0.48, metallic=0.55),
-        "ceramic": make_mat("Mat_Item_CoffeeCeramic", "#DDD6C7", roughness=0.45),
-        "coffee_glow": make_mat("Mat_Item_CoffeeWarm", "#5C351E", roughness=0.32),
-        "parchment": make_mat("Mat_Item_ScrollParchment", "#E4D7BA", roughness=0.74),
-        "whetstone_glow": make_mat("Mat_Item_WhetstoneCyan", "#5CE8F2", roughness=0.22, emission_strength=2.8),
-    }
+    # Wheels, axle and pull shafts.
+    m.add(tube([(-1.13, 0.06, 0.40), (1.13, 0.06, 0.40)], 0.038, seg=10, sub=1), "dark", **C)
+    for s in (1, -1):
+        c = (s * 1.075, 0.06, 0.40)
+        m.add(ring(c, 0.335, (0.036, 0.044), n=24), "dark", **C)
+        m.add(ring(c, 0.378, (0.040, 0.014), n=24), "iron", **C)
+        for k in range(8):
+            a = k * math.pi / 4 + 0.2
+            m.add(tube([(c[0], c[1] + math.cos(a) * 0.05, c[2] + math.sin(a) * 0.05), (c[0], c[1] + math.cos(a) * 0.33, c[2] + math.sin(a) * 0.33)], [0.024, 0.017], seg=7, sub=1), "wood", **C)
+        m.add(tube([(c[0] - 0.055, c[1], c[2]), (c[0] + 0.055, c[1], c[2])], [0.075, 0.062], seg=14, sub=1), "wood", **C)
+        m.add(ball((c[0] + s * 0.060, c[1], c[2]), (0.030, 0.038, 0.038), seg=10, rings=6), "brass", **C)
+        m.add(tube([(s * 0.62, 0.40, 0.52), (s * 0.60, 0.80, 0.50), (s * 0.50, 1.20, 0.34)], [0.034, 0.030, 0.026], seg=8), "dark", **C)
+        m.add(box((s * 0.80, -0.36, 0.23), (0.075, 0.075, 0.46), bevel=0.012), "dark", **C)
+    m.add(tube([(-0.54, 1.18, 0.35), (0.54, 1.18, 0.35)], 0.022, seg=8, sub=1), "dark", **C)
 
-    build_cart(mats, col)
-    build_shop_items(mats, col)
-    print("BUILD_PROP_MERCHANT_CART_OK")
+    # Striped awning with a scalloped valance, sagging a little.
+    n = 9
+    for i in range(n):
+        x = -1.12 + (i + 0.5) * 2.24 / n
+        sag = 0.045 * math.cos((x / 1.12) * math.pi / 2)
+        col = "maroon" if i % 2 == 0 else "cream"
+        w = 1.12 / n + 0.002
+        m.add(blade([(x, 0.60, 1.83 - sag * 0.4), (x, 0.24, 2.03 - sag * 0.4), (x, -0.06, 2.10 - sag * 0.3), (x, -0.42, 1.93 - sag), (x, -0.76, 1.735 - sag)], [w] * 5, normal=(0, 0, 1), thick=0.024, cross=4, sub=4), col, **C)
+        m.add(blade([(x, -0.765, 1.750 - sag), (x, -0.785, 1.655 - sag), (x, -0.780, 1.565 - sag)], [w, w * 0.98, w * 0.22], normal=(0, -1, 0), thick=0.020, cross=6, sub=4), col, tint=lambda c, nn: (0.8, 0.8, 0.8), **C)
+    for y, z in ((0.42, 1.875), (-0.42, 1.832)):
+        m.add(tube([(-1.08, y, z), (1.08, y, z)], 0.026, seg=8, sub=1), "dark", **C)
+    for s in (1, -1):
+        m.add(tube([(s * 0.955, -0.42, 1.52), (s * 0.955, -0.60, 1.62), (s * 0.955, -0.73, 1.72)], 0.020, seg=7), "dark", **C)
+        x, y = s * 0.80, -0.62                          # hanging lanterns
+        m.add(tube([(x, y, 1.74), (x, y, 1.52)], 0.006, seg=6, sub=1), "brass", **C)
+        m.add(ring((x, y, 1.505), 0.024, 0.005, "Y", 6, 12), "brass", **C)
+        m.add(lathe([(0.018, 1.480), (0.066, 1.440), (0.070, 1.425), (0.050, 1.420)], (x, y, 0), 8), "brass", flat=True, **C)
+        m.add(lathe([(0.046, 1.420), (0.052, 1.370), (0.046, 1.310)], (x, y, 0), 10), "lamp", ao=0, **C)
+        m.add(lathe([(0.052, 1.312), (0.066, 1.300), (0.056, 1.275), (0.020, 1.262)], (x, y, 0), 8), "brass", flat=True, **C)
+        for k in range(4):
+            a = math.pi / 4 + k * math.pi / 2
+            m.add(tube([(x + 0.058 * math.cos(a), y + 0.058 * math.sin(a), 1.425), (x + 0.058 * math.cos(a), y + 0.058 * math.sin(a), 1.305)], 0.0055, seg=5, sub=1), "brass", **C)
+
+    # Back shelf stock: polaroids on a string, crates, sack and bottles.
+    m.add(box((0, 0.36, 1.36), (1.86, 0.20, 0.032), bevel=0.007), "dark", **C)
+    for x, h, r, k in ((-0.75, 0.17, 0.045, "seal"), (-0.62, 0.13, 0.050, "stone"), (-0.50, 0.19, 0.036, "brass"), (0.60, 0.15, 0.048, "maroon"), (0.74, 0.19, 0.040, "stone")):
+        m.add(lathe([(r * 0.9, 0), (r, 0.01), (r, h * 0.60), (r * 0.35, h * 0.78), (r * 0.35, h), (r * 0.45, h + 0.012)], (x, 0.36, 1.376), 12), k, **C)
+    m.add(box((0.05, 0.36, 1.47), (0.34, 0.17, 0.19), (0, 0, 5), 0.012), "wood", **C)
+    m.add(tube([(-0.92, 0.33, 1.78), (-0.45, 0.33, 1.68), (0, 0.33, 1.655), (0.45, 0.33, 1.68), (0.92, 0.33, 1.78)], 0.005, seg=5), "rope", **C)
+    for i in range(6):
+        x = -0.65 + i * 0.26
+        z = 1.655 + 0.125 * (x / 0.92) ** 2
+        a = rnd.uniform(-7, 7)
+        m.add(box((x, 0.325, z - 0.075), (0.105, 0.008, 0.125), (0, a, 0), 0.002), "paper", ao=0.1, **C)
+        m.add(box((x, 0.319, z - 0.066), (0.082, 0.006, 0.080), (0, a, 0)), ("cream", "maroon", "stone")[i % 3], ao=0, **C)
+    m.add(fuse(ball((1.30, -0.36, 0.17), (0.19, 0.18, 0.18)) + tube([(1.30, -0.36, 0.28), (1.31, -0.35, 0.40), (1.33, -0.34, 0.47)], [0.11, 0.050, 0.085]) + box((1.30, -0.36, 0.05), (0.30, 0.28, 0.10), bevel=0.04), 0.017, 3, 900), "cloth", **C)
+    m.add(ring((1.31, -0.35, 0.395), 0.058, 0.013, "Z", 7, 12), "rope", **C)
+    m.add(box((-1.36, -0.30, 0.17), (0.38, 0.36, 0.34), (0, 0, 14), 0.014), "wood", **C)
+    for z in (0.045, 0.295):
+        m.add(box((-1.36, -0.30, z), (0.40, 0.38, 0.045), (0, 0, 14), 0.008), "dark", **C)
+
+    # ---------------------------------------------------------------- goods
+    K = dict(obj="Prop_WarmCoffee")
+    m.add(lathe([(0.062, 0.0), (0.075, 0.006), (0.108, 0.020), (0.112, 0.026), (0.060, 0.022)], seg=24), "mug", ao=0.4, **K)
+    cup = fuse(lathe([(0.050, 0.020), (0.064, 0.034), (0.072, 0.075), (0.072, 0.148), (0.068, 0.156)], seg=28), 0.0045, 1, 1500, carve=tube([(0, 0, 0.050), (0, 0, 0.20)], 0.060, seg=24, sub=1, round_caps=False))
+    m.add(cup, "mug", ao=0.5, **K)
+    m.add(tube([(0.066, 0, 0.128), (0.105, 0, 0.130), (0.120, 0, 0.092), (0.100, 0, 0.056), (0.066, 0, 0.056)], (0.010, 0.013), seg=8), "mug", ao=0.4, **K)
+    m.add(lathe([(0.0615, 0.118), (0.0615, 0.128)], seg=24), "coffee", ao=0, **K)
+    m.add(ring((0, 0, 0.096), 0.0725, (0.0025, 0.009), "Z", 6, 24), "seal", ao=0, **K)
+    for x, h, ph in ((-0.022, 0.17, 0), (0.016, 0.22, 1.4)):
+        m.add(tube([(x + 0.018 * math.sin(ph + k * 1.35), 0.008 * k, 0.145 + h * k / 5) for k in range(6)], [0.004, 0.0085, 0.010, 0.0085, 0.006, 0.0008], seg=6), "steam", ao=0, **K)
+
+    R = dict(obj="Prop_SpiritScroll")
+    m.add(tube([(-0.135, 0, 0.050), (0.135, 0, 0.050)], 0.043, seg=20, sub=1, round_caps=False), "paper", ao=0.4, **R)
+    m.add(blade([(0, -0.030, 0.012), (0, -0.090, 0.008), (0, -0.150, 0.010), (0, -0.172, 0.030)], [0.130] * 4, normal=(0, 0, 1), thick=0.008, cross=4), "paper", ao=0.3, **R)
+    m.add(tube([(-0.150, 0, 0.050), (0.150, 0, 0.050)], 0.046, seg=20, sub=1, round_caps=False).moved(scale=(0.30, 1.06, 1.0)), "seal", ao=0.2, **R)
+    for s in (1, -1):
+        m.add(tube([(s * 0.130, 0, 0.050), (s * 0.182, 0, 0.050)], [0.017, 0.016], seg=10, sub=1), "seal", ao=0.3, **R)
+        m.add(ball((s * 0.192, 0, 0.050), 0.024, seg=12, rings=8), "brass", ao=0.2, **R)
+        m.add(ring((s * 0.072, 0, 0.050), 0.049, 0.0075, "X", 6, 18), "rope", ao=0.3, **R)
+    m.add(ball((0, -0.034, 0.088), (0.022, 0.020, 0.013), (38, 0, 0), 12, 6), "brass", ao=0, **R)
+    for x in (-0.026, 0.026):                           # shimenawa tails
+        m.add(tube([(x * 0.4, -0.046, 0.078), (x, -0.062, 0.045), (x * 1.5, -0.078, 0.014)], [0.007, 0.007, 0.009], seg=6), "rope", ao=0.2, **R)
+    for i in range(3):                                  # contract glyph strokes
+        m.add(tube([(-0.055 + i * 0.05, -0.098, 0.0135), (-0.035 + i * 0.05, -0.136, 0.0135)], [0.006, 0.0012], seg=5, sub=1), "coffee", ao=0, **R)
+
+    W = dict(obj="Prop_FlashWhetstone")
+    m.add(slab([(-0.150, -0.085), (0.140, -0.100), (0.165, 0.070), (-0.010, 0.105), (-0.160, 0.080)], 0.012, axis="Z", center=(0, 0, 0.007), bevel=0.004), "leather", ao=0.3, **W)
+    st = Geo([V(p) for p in ((-0.115, -0.045, 0.012), (0.115, -0.050, 0.012), (0.120, 0.045, 0.012), (-0.110, 0.050, 0.012), (-0.095, -0.032, 0.072), (0.080, -0.036, 0.088), (0.095, 0.030, 0.078), (-0.088, 0.036, 0.066))],
+             [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    st = fuse(st, 0.006, 1, 420, carve=box((0.115, -0.050, 0.088), (0.06, 0.05, 0.05), (20, 30, 30)))
+    m.add(st, "stone", ao=0.4, flat=True, **W)
+    sf = Surface(st)
+    bolt = [(-0.080, 0.012), (-0.030, -0.012), (-0.022, 0.014), (0.030, -0.014), (0.036, 0.010), (0.078, -0.010)]
+    m.add(sf.line([(x, y, 2) for x, y in bolt], [0.002, 0.0065, 0.006, 0.0065, 0.005, 0.001], (0, 0, -1), lift=0.0015, sub=1, seg=5), "spark", ao=0, **W)
+    for x, z in ((-0.055, 0.045), (0.045, 0.050)):
+        m.add(sf.line([(x - 0.020, -2, z + 0.014), (x, -2, z - 0.006), (x + 0.006, -2, z + 0.008), (x + 0.028, -2, z - 0.014)], [0.001, 0.0045, 0.0045, 0.001], lift=0.001, sub=1, seg=5), "spark", ao=0, **W)
+    for x, y, z, a in ((-0.115, 0.0, 0.095, -30), (0.112, 0.012, 0.118, 25), (0.02, 0.0, 0.125, 5)):
+        d = rot_deg(0, a, 0) @ V((0, 0, 1))
+        c = V((x, y, z))
+        m.add(tube([tuple(c - d * 0.020), tuple(c), tuple(c + d * 0.030)], [0.0008, 0.0075, 0.0008], seg=4, sub=1), "spark", ao=0, flat=True, **W)
+    m.build()
+    names = [o.name for o in m.objects]
+    m.finish(stage=3.2, zoom=1.06, wide=True, extra=[(n, [n]) for n in names])
 
 
-if __name__ == "__main__":
-    main()
+main()

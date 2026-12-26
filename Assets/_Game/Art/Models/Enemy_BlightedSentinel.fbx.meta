@@ -65,7 +65,7 @@ ModelImporter:
       takeName: BlightedSentinel_Walk
       internalID: -4661047160502198580
       firstFrame: 0
-      lastFrame: 28
+      lastFrame: 32
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -94,7 +94,7 @@ ModelImporter:
       takeName: BlightedSentinel_Telegraph
       internalID: 4721249603973597889
       firstFrame: 0
-      lastFrame: 24
+      lastFrame: 25
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -123,7 +123,7 @@ ModelImporter:
       takeName: BlightedSentinel_Slam
       internalID: 5182293528864518263
       firstFrame: 0
-      lastFrame: 19
+      lastFrame: 25
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -152,7 +152,7 @@ ModelImporter:
       takeName: BlightedSentinel_Stagger
       internalID: 3040799270812826068
       firstFrame: 0
-      lastFrame: 17
+      lastFrame: 15
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -181,7 +181,7 @@ ModelImporter:
       takeName: BlightedSentinel_Death
       internalID: -5388857449255436668
       firstFrame: 0
-      lastFrame: 17
+      lastFrame: 25
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

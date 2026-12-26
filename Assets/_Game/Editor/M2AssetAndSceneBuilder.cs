@@ -30,6 +30,9 @@ namespace Miscast.Game.Editor
         public const string ScenesPath = "Assets/_Game/Scenes";
         public const string HeroFbxPath = "Assets/_Game/Art/Models/Hero_Miscast.fbx";
         public const string HeroPrefabPath = "Assets/_Game/Prefabs/Hero_Miscast_3D.prefab";
+        public const string SpritesPath = "Assets/_Game/Art/Sprites";
+        public const string HeroSpritesPath = SpritesPath + "/Hero_Miscast";
+        public const string HeroSpritePrefabPath = "Assets/_Game/Prefabs/Hero_Miscast_Sprite.prefab";
         public const string HeroControllerPath = "Assets/_Game/Animations/Hero_Miscast.controller";
         public const string SceneAssetPath = "Assets/_Game/Scenes/M2_Biome1_WitheredForest.unity";
 
@@ -127,6 +130,11 @@ namespace Miscast.Game.Editor
             };
 
             // 4. Five Biome 1 Enemies (Swarm, Zoner, Bruiser, Room 5 Mid-Boss, Room 10 2-Phase Boss Titania)
+            GameObject rootcrawlerSprite = BuildOrUpdateEnemySpritePrefab("Enemy_Rootcrawler");
+            GameObject sporeSpitterSprite = BuildOrUpdateEnemySpritePrefab("Enemy_SporeSpitter");
+            GameObject blightedSentinelSprite = BuildOrUpdateEnemySpritePrefab("Enemy_BlightedSentinel");
+            GameObject elderSentinelSprite = BuildOrUpdateEnemySpritePrefab("MidBoss_ElderSentinel");
+            GameObject titaniaSprite = BuildOrUpdateEnemySpritePrefab("Boss_Titania");
             EnemyDefinitionSO swarm = CreateOrUpdateSO<EnemyDefinitionSO>($"{EnemiesPath}/Enemy_Rootcrawler.asset", e =>
             {
                 e.enemyId = "rootcrawler";
@@ -140,6 +148,7 @@ namespace Miscast.Game.Editor
                 e.attackDamage = 10;
                 e.coinReward = 1;
                 e.frontShielded = false;
+                e.spritePrefab = rootcrawlerSprite;
                 e.bodyScale = new Vector3(0.85f, 0.65f, 1.15f);
                 e.primaryColor = new Color(0.24f, 0.34f, 0.22f);
                 e.accentColor = new Color(0.88f, 0.86f, 0.80f);
@@ -159,6 +168,7 @@ namespace Miscast.Game.Editor
                 e.attackDamage = 12;
                 e.projectileSpeed = 9.0f;
                 e.coinReward = 1;
+                e.spritePrefab = sporeSpitterSprite;
                 e.bodyScale = new Vector3(0.75f, 1.45f, 0.75f);
                 e.primaryColor = new Color(0.36f, 0.32f, 0.20f);
                 e.accentColor = new Color(0.72f, 0.90f, 0.24f);
@@ -177,6 +187,7 @@ namespace Miscast.Game.Editor
                 e.attackDamage = 18;
                 e.coinReward = 3;
                 e.frontShielded = true;
+                e.spritePrefab = blightedSentinelSprite;
                 e.bodyScale = new Vector3(1.35f, 1.95f, 1.25f);
                 e.primaryColor = new Color(0.62f, 0.64f, 0.58f);
                 e.accentColor = new Color(0.32f, 0.68f, 0.30f);
@@ -196,6 +207,7 @@ namespace Miscast.Game.Editor
                 e.projectileSpeed = 9.5f;
                 e.coinReward = 15;
                 e.frontShielded = false;
+                e.spritePrefab = elderSentinelSprite;
                 e.bodyScale = new Vector3(1.75f, 2.5f, 1.65f);
                 e.primaryColor = new Color(0.46f, 0.50f, 0.42f);
                 e.accentColor = new Color(0.85f, 0.68f, 0.24f);
@@ -216,6 +228,7 @@ namespace Miscast.Game.Editor
                 e.coinReward = 60;
                 e.isTwoPhaseBoss = true;
                 e.phase2HpThreshold = 0.50f;
+                e.spritePrefab = titaniaSprite;
                 e.bodyScale = new Vector3(1.55f, 3.1f, 1.55f);
                 e.primaryColor = new Color(0.30f, 0.46f, 0.34f);
                 e.accentColor = new Color(0.42f, 0.92f, 0.60f);
@@ -262,7 +275,9 @@ namespace Miscast.Game.Editor
             TryAddUrpComponent(camGo, "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
             IsometricFollowCamera isoCam = camGo.AddComponent<IsometricFollowCamera>();
 
-            GameObject heroPrefab = BuildOrUpdateHero3DPrefab();
+            GameObject hero3DPrefab = BuildOrUpdateHero3DPrefab();
+            GameObject heroSpritePrefab = BuildOrUpdateHeroSpritePrefab();
+            GameObject heroPrefab = heroSpritePrefab != null ? heroSpritePrefab : hero3DPrefab;   // D-007: only 2D sprites in game
 
             GameObject playerGo = new GameObject("Player_Miscast");
             playerGo.transform.position = new Vector3(0f, 0f, -0.5f);
@@ -275,9 +290,9 @@ namespace Miscast.Game.Editor
             if (heroPrefab != null)
             {
                 GameObject heroInst = (GameObject)PrefabUtility.InstantiatePrefab(heroPrefab, playerGo.transform);
-                heroInst.name = "Visual_Hero3D";
+                heroInst.name = heroSpritePrefab != null ? "Visual_HeroSprite" : "Visual_Hero3D";
                 heroInst.transform.localPosition = Vector3.zero;
-                heroInst.transform.localRotation = Quaternion.identity;
+                heroInst.transform.localRotation = heroSpritePrefab != null ? Quaternion.Euler(0f, 45f, 0f) : Quaternion.identity;
                 heroInst.transform.localScale = Vector3.one;
             }
 
@@ -373,6 +388,157 @@ namespace Miscast.Game.Editor
                 EditorUtility.SetDirty(asset);
             }
             return asset;
+        }
+
+        [Serializable]
+        private class SpriteSheetInfo
+        {
+            [Serializable]
+            public class ClipInfo
+            {
+                public string name;
+                public string file;
+                public int columns;
+                public float fps;
+            }
+
+            public string characterId;
+            public int cell;
+            public float pixelsPerUnit;
+            public float pivotX;
+            public float pivotY;
+            public float pitchDegrees;
+            public int contactFrame;
+            public int holdFrame;
+            public int contactFrame2;
+            public int holdFrame2;
+            public float height;
+            public List<ClipInfo> clips;
+        }
+
+        private static GameObject BuildOrUpdateHeroSpritePrefab()
+        {
+            return BuildSpritePrefab("Hero_Miscast", (root, info, clip, body) =>
+            {
+                Material smear = GetOrCreateSpriteMaterial("Hero_SlashSmear", body.sharedMaterial.shader, zWrite: false);
+                root.AddComponent<HeroSpriteAnimator>().Configure(clip("Idle"), clip("Run"), clip("Slash"), clip("Dash"), body, smear);
+            });
+        }
+
+        private static GameObject BuildOrUpdateEnemySpritePrefab(string characterId)
+        {
+            return BuildSpritePrefab(characterId, (root, info, clip, body) =>
+            {
+                EnemySpriteAnimator.Strike Strike(string suffix, int contact, int hold) => new EnemySpriteAnimator.Strike
+                {
+                    telegraph = clip("Telegraph" + suffix),
+                    attack = clip("Attack" + suffix),
+                    contactFrame = contact,
+                    holdFrame = hold
+                };
+                bool alternates = info.clips.Exists(c => c.name == "Attack2");
+                root.AddComponent<EnemySpriteAnimator>().Configure(
+                    clip("Idle"), clip("Move"), clip("Death"),
+                    Strike("", info.contactFrame, info.holdFrame),
+                    alternates ? Strike("2", info.contactFrame2, info.holdFrame2) : null,
+                    info.height, body);
+            });
+        }
+
+        /// <summary>Builds a prefab from the sheets that ArtSource/Blender/render_sprites.py writes. Null when there are none.</summary>
+        private static GameObject BuildSpritePrefab(
+            string characterId,
+            Action<GameObject, SpriteSheetInfo, Func<string, SpriteBillboard.Clip>, MeshRenderer> addAnimator)
+        {
+            string folder = $"{SpritesPath}/{characterId}";
+            string infoPath = $"{folder}/{characterId}_sprites.json";
+            Shader shader = Shader.Find("MISCAST/URP/SpriteBillboard");
+            if (!File.Exists(infoPath) || shader == null) return null;
+
+            SpriteSheetInfo info = JsonUtility.FromJson<SpriteSheetInfo>(File.ReadAllText(infoPath));
+            SpriteBillboard.Clip Clip(string clipName)
+            {
+                SpriteSheetInfo.ClipInfo c = info.clips.Find(x => x.name == clipName);
+                return new SpriteBillboard.Clip
+                {
+                    name = c.name,
+                    sheet = ImportSpriteSheet($"{folder}/{c.file}"),
+                    columns = c.columns,
+                    fps = c.fps
+                };
+            }
+            SpriteBillboard.Clip idle = Clip("Idle");
+
+            Material bodyMat = GetOrCreateSpriteMaterial($"{characterId}_Sprite", shader, zWrite: true);
+            bodyMat.SetTexture("_BaseMap", idle.sheet);           // edit mode shows the first idle frame
+            Vector4 st = SpriteBillboard.CellSt(idle.columns, 0, 0);
+            bodyMat.SetTextureScale("_BaseMap", new Vector2(st.x, st.y));
+            bodyMat.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w));
+
+            string meshPath = $"{folder}/{characterId}_quad.asset";
+            Mesh built = SpriteBillboard.BuildFoldedQuad(info.cell, info.pixelsPerUnit, new Vector2(info.pivotX, info.pivotY), info.pitchDegrees);
+            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (mesh == null)
+            {
+                AssetDatabase.CreateAsset(built, meshPath);
+                mesh = built;
+            }
+            else
+            {
+                built.name = mesh.name;
+                EditorUtility.CopySerialized(built, mesh);
+                UnityEngine.Object.DestroyImmediate(built);
+            }
+
+            GameObject root = new GameObject($"{characterId}_Sprite");
+            try
+            {
+                root.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer body = root.AddComponent<MeshRenderer>();
+                body.sharedMaterial = bodyMat;
+                body.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                body.receiveShadows = false;
+                addAnimator(root, info, Clip, body);
+                return PrefabUtility.SaveAsPrefabAsset(root, $"Assets/_Game/Prefabs/{characterId}_Sprite.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static Texture2D ImportSpriteSheet(string path)
+        {
+            if (AssetImporter.GetAtPath(path) == null) AssetDatabase.ImportAsset(path);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (importer.maxTextureSize != 8192 || importer.mipmapEnabled || importer.npotScale != TextureImporterNPOTScale.None || !importer.alphaIsTransparency)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.maxTextureSize = 8192;                   // the default of 2048 would shrink the sheet
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        private static Material GetOrCreateSpriteMaterial(string matName, Shader shader, bool zWrite)
+        {
+            string path = $"{MaterialsPath}/{matName}.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = matName };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.shader = shader;
+            mat.SetFloat("_ZWrite", zWrite ? 1f : 0f);
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         private static GameObject BuildOrUpdateHero3DPrefab()

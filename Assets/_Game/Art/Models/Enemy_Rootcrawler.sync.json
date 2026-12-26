@@ -4,7 +4,7 @@
   "unityAssetPath": "Assets/_Game/Art/Models/Enemy_Rootcrawler.fbx",
   "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Enemy_Rootcrawler.blend",
   "blenderVersion": "5.2.3 LTS",
-  "exportedAtUtc": "2026-11-27T16:58:46.137538+00:00",
+  "exportedAtUtc": "2026-12-26T14:36:49.992282+00:00",
   "hasArmature": true,
   "clips": [
     {
@@ -12,35 +12,35 @@
       "action": "Rootcrawler_Idle",
       "frameStart": 1,
       "frameEnd": 31,
-      "muted": false
+      "muted": true
     },
     {
       "track": "Rootcrawler_Run",
       "action": "Rootcrawler_Run",
       "frameStart": 1,
       "frameEnd": 17,
-      "muted": false
+      "muted": true
     },
     {
       "track": "Rootcrawler_Telegraph",
       "action": "Rootcrawler_Telegraph",
       "frameStart": 1,
       "frameEnd": 14,
-      "muted": false
+      "muted": true
     },
     {
       "track": "Rootcrawler_Attack",
       "action": "Rootcrawler_Attack",
       "frameStart": 1,
       "frameEnd": 15,
-      "muted": false
+      "muted": true
     },
     {
       "track": "Rootcrawler_Death",
       "action": "Rootcrawler_Death",
       "frameStart": 1,
       "frameEnd": 14,
-      "muted": false
+      "muted": true
     }
   ],
   "materials": [
@@ -52,27 +52,27 @@
     "Mat_Rootcrawler_Moss",
     "Mat_Rootcrawler_PorcelainMask"
   ],
-  "triangleCount": 6744,
+  "triangleCount": 16212,
   "worldBounds": {
     "min": [
-      -0.2511,
-      -0.71,
-      -0.0
+      -0.2671,
+      -0.7852,
+      0.0041
     ],
     "max": [
-      0.2511,
-      0.8031,
-      0.75
+      0.2671,
+      0.8629,
+      0.966
     ],
     "size": [
-      0.5023,
-      1.5131,
-      0.75
+      0.5343,
+      1.648,
+      0.9619
     ],
     "center": [
       0.0,
-      0.0465,
-      0.375
+      0.0388,
+      0.4851
     ]
   }
 }

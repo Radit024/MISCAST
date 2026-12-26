@@ -1,0 +1,73 @@
+{
+  "assetName": "NPC_Merchant",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\NPC_Merchant.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/NPC_Merchant.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\NPC_Merchant.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:53.218811+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "Merchant_Idle",
+      "action": "Merchant_Idle",
+      "frameStart": 1,
+      "frameEnd": 48,
+      "muted": true
+    },
+    {
+      "track": "Merchant_WaveTalk",
+      "action": "Merchant_WaveTalk",
+      "frameStart": 1,
+      "frameEnd": 45,
+      "muted": true
+    },
+    {
+      "track": "Merchant_SnapPhoto",
+      "action": "Merchant_SnapPhoto",
+      "frameStart": 1,
+      "frameEnd": 46,
+      "muted": true
+    }
+  ],
+  "materials": [
+    "Mat_Merchant_ArtifactGlow",
+    "Mat_Merchant_BootSole",
+    "Mat_Merchant_Brass",
+    "Mat_Merchant_CameraBody",
+    "Mat_Merchant_CameraSilver",
+    "Mat_Merchant_ChestnutHair",
+    "Mat_Merchant_CreamShirt",
+    "Mat_Merchant_EyeSclera",
+    "Mat_Merchant_InkLine",
+    "Mat_Merchant_ItemBoxWood",
+    "Mat_Merchant_Leather",
+    "Mat_Merchant_NavyBedroll",
+    "Mat_Merchant_OchreScarf",
+    "Mat_Merchant_OliveJacket",
+    "Mat_Merchant_Skin",
+    "Mat_Merchant_Trousers"
+  ],
+  "triangleCount": 38814,
+  "worldBounds": {
+    "min": [
+      -0.5734,
+      -0.1962,
+      -0.0002
+    ],
+    "max": [
+      0.5734,
+      0.3763,
+      1.8102
+    ],
+    "size": [
+      1.1467,
+      0.5724,
+      1.8104
+    ],
+    "center": [
+      0.0,
+      0.0901,
+      0.905
+    ]
+  }
+}

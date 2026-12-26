@@ -1,0 +1,43 @@
+{
+  "characterId": "Enemy_BlightedSentinel",
+  "cell": 400,
+  "pixelsPerUnit": 96,
+  "pivotX": 0.5,
+  "pivotY": 0.4,
+  "pitchDegrees": 38.0,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Enemy_BlightedSentinel_Idle.png",
+      "columns": 10,
+      "fps": 7.5
+    },
+    {
+      "name": "Move",
+      "file": "Enemy_BlightedSentinel_Move.png",
+      "columns": 16,
+      "fps": 15.0
+    },
+    {
+      "name": "Telegraph",
+      "file": "Enemy_BlightedSentinel_Telegraph.png",
+      "columns": 13,
+      "fps": 15.0
+    },
+    {
+      "name": "Attack",
+      "file": "Enemy_BlightedSentinel_Attack.png",
+      "columns": 15,
+      "fps": 30
+    },
+    {
+      "name": "Death",
+      "file": "Enemy_BlightedSentinel_Death.png",
+      "columns": 13,
+      "fps": 15.0
+    }
+  ],
+  "contactFrame": 4,
+  "holdFrame": 8,
+  "height": 2.35
+}

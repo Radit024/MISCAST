@@ -1,522 +1,289 @@
 """
-Procedural Stylized 3D Biome 1 Boss Builder: Boss_Titania (MISCAST Biome 1 - Room 10)
-Design spec (docs/features/enemies/design.md & M2AssetAndSceneBuilder.cs):
-  - Titania, Arch-Dryad yang Layu (~3.10m tall, ~1.8x Hero height!)
-  - Regal tragic withered fairy-queen silhouette: layered jagged wilted-petal gown sweeping down to Z=0.0,
-    slender dark-bark corset torso with glowing emerald spirit-core heart, pale porcelain dryad mask-face,
-    towering symmetrical horned branch-and-withered-petal crown, sweeping ethereal vine-whip sleeves/arms!
-  - Chiaroscuro 70/25/5 palette: deep obsidian-bark & dark pine shadow gown, dusty faded-sage & muted maroon inner petals,
-    radiant emerald-blight spirit heart (#56F298) + pale gold filigree crown accents
-  - Full Armature + 7 NLA clips: Idle, FloatMove, Telegraph, VineSweep, SporeBarrage, Phase2Roar, Death
+Boss_Titania, the withered Arch-Dryad (Biome 1, room 10).
+
+enemies/design.md: 1.8 to 2.5 times the hero's height, two phases. Here about 3.3 m with the crown.
+Regal and tragic: wilted petal gown, tattered moth wings, antler crown, thorn scythe. The blossom
+heart on her chest is the light that announces every attack (bone "Core").
 """
 
-import math
-import bpy
-import bmesh
-from mathutils import Euler, Matrix, Vector
-
-
-def srgb_hex_to_linear(hex_rgb, alpha=1.0):
-    clean = hex_rgb.strip().lstrip("#")
-    r = int(clean[0:2], 16) / 255.0
-    g = int(clean[2:4], 16) / 255.0
-    b = int(clean[4:6], 16) / 255.0
-
-    def ch(x):
-        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-
-    return (ch(r), ch(g), ch(b), alpha)
-
-
-def make_mat(name, hex_rgb, roughness=0.84, metallic=0.0, emission_strength=0.0):
-    mat = bpy.data.materials.new(name=name)
-    lin = srgb_hex_to_linear(hex_rgb, 1.0)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = lin
-        bsdf.inputs["Roughness"].default_value = roughness
-        bsdf.inputs["Metallic"].default_value = metallic
-        if emission_strength > 0.0 and "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = lin
-            bsdf.inputs["Emission Strength"].default_value = emission_strength
-    mat.diffuse_color = lin
-    return mat
-
-
-def add_lofted_tube(bm, rings, cap_start=True, cap_end=True, mat_index=0, seg=16):
-    ring_verts = []
-    for item in rings:
-        center, rx, ry = item[0], item[1], item[2]
-        rot = item[3] if len(item) > 3 and item[3] is not None else Euler((0, 0, 0), "XYZ")
-        rmat = rot.to_matrix()
-        verts = []
-        for i in range(seg):
-            ang = (2.0 * math.pi * i) / seg
-            local = Vector((math.cos(ang) * rx, math.sin(ang) * ry, 0.0))
-            verts.append(bm.verts.new(center + (rmat @ local)))
-        ring_verts.append(verts)
-
-    for r in range(len(ring_verts) - 1):
-        r0, r1 = ring_verts[r], ring_verts[r + 1]
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
-            f.material_index = mat_index
-
-    if cap_start:
-        c0 = sum((v.co for v in ring_verts[0]), Vector()) / seg
-        vc = bm.verts.new(c0)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[0][ni], ring_verts[0][i], vc))
-            f.material_index = mat_index
-
-    if cap_end:
-        c1 = sum((v.co for v in ring_verts[-1]), Vector()) / seg
-        vc = bm.verts.new(c1)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[-1][i], ring_verts[-1][ni], vc))
-            f.material_index = mat_index
-
-
-def add_branch(bm, pts_r, mat_index=0, seg=8):
-    rings = []
-    for i, (pt, rad) in enumerate(pts_r):
-        direction = (pts_r[i + 1][0] - pt).normalized() if i < len(pts_r) - 1 else (pt - pts_r[i - 1][0]).normalized()
-        rot = direction.to_track_quat("Z", "Y").to_euler()
-        rings.append((pt, rad, rad * 0.80, rot))
-    add_lofted_tube(bm, rings, cap_start=True, cap_end=True, mat_index=mat_index, seg=seg)
-
-
-def add_petal_fin(bm, base, mid, tip, width, mat_index=2):
-    """Sculpted curved withered flower petal / cloak fin."""
-    axis = (tip - base).normalized()
-    side = axis.cross(Vector((0, 0, 1)))
-    if side.length < 1e-4:
-        side = Vector((1, 0, 0))
-    side.normalize()
-    normal = side.cross(axis).normalized()
-
-    p0 = bm.verts.new(base - side * (width * 0.35))
-    p1 = bm.verts.new(base + side * (width * 0.35))
-    m0 = bm.verts.new(mid - side * (width * 0.55) + normal * 0.03)
-    m1 = bm.verts.new(mid + normal * 0.06)
-    m2 = bm.verts.new(mid + side * (width * 0.55) + normal * 0.03)
-    t0 = bm.verts.new(tip)
-
-    for tri in ((p0, p1, m1), (p0, m1, m0), (p1, m2, m1), (m0, m1, t0), (m1, m2, t0)):
-        f = bm.faces.new(tri)
-        f.material_index = mat_index
-
-
-def add_uv_orb(bm, center, rx, ry, rz, rot_euler=None, mat_index=0, u_seg=12, v_seg=8):
-    res = bmesh.ops.create_uvsphere(bm, u_segments=u_seg, v_segments=v_seg, radius=1.0)
-    verts = res["verts"]
-    rmat = rot_euler.to_matrix().to_4x4() if rot_euler else Matrix.Identity(4)
-    mat = Matrix.Translation(center) @ rmat @ Matrix.Diagonal((rx, ry, rz, 1.0))
-    bmesh.ops.transform(bm, matrix=mat, verts=verts)
-    for f in {f for v in verts for f in v.link_faces}:
-        f.material_index = mat_index
-
-
-def build_titania_mesh(mats, collection):
-    # 0=dark_bark, 1=withered_sage, 2=wilted_maroon, 3=porcelain_skin, 4=emerald_core, 5=gold_filigree
-    bm = bmesh.new()
-
-    # 1. Sweeping Layered Withered-Petal Gown (Z: 0.00 .. 1.48) - iconic floating fairy queen silhouette!
-    gown_rings = [
-        (Vector((0.0, 0.06, 0.00)), 0.72, 0.68, None),
-        (Vector((0.0, 0.04, 0.24)), 0.64, 0.60, None),
-        (Vector((0.0, 0.02, 0.56)), 0.50, 0.46, None),
-        (Vector((0.0, 0.01, 0.92)), 0.36, 0.32, None),
-        (Vector((0.0, 0.00, 1.24)), 0.25, 0.22, None),
-        (Vector((0.0, 0.00, 1.46)), 0.19, 0.17, None),
-    ]
-    add_lofted_tube(bm, gown_rings, cap_start=True, cap_end=True, mat_index=0, seg=18)
-
-    # 8 Overlapping Sculpted Withered Rose-Petal Skirt Layers radiating around gown
-    for i in range(8):
-        ang = math.radians(i * 45.0 + 22.5)
-        dx, dy = math.sin(ang), math.cos(ang)
-        mat_i = 1 if i % 2 == 0 else 2
-        base = Vector((dx * 0.22, dy * 0.22, 1.38))
-        mid = Vector((dx * 0.56, dy * 0.56, 0.72))
-        tip = Vector((dx * 0.84, dy * 0.84 + 0.05, 0.08))
-        add_petal_fin(bm, base, mid, tip, width=0.46, mat_index=mat_i)
-
-    # Trailing root-tendril hem tendrils touching Z=0.0
-    for deg in (-120, -60, 0, 60, 120, 180):
-        rad = math.radians(deg)
-        dx, dy = math.sin(rad), math.cos(rad)
-        add_branch(
-            bm,
-            [
-                (Vector((dx * 0.24, dy * 0.24, 1.26)), 0.045),
-                (Vector((dx * 0.52, dy * 0.52, 0.58)), 0.036),
-                (Vector((dx * 0.78, dy * 0.78, 0.015)), 0.018),
-            ],
-            mat_index=0,
-            seg=6,
-        )
-
-    # 2. Slender Regal Bark-Corset Torso & High Flared Collar (Z: 1.44 .. 2.24)
-    torso_rings = [
-        (Vector((0.0, 0.00, 1.44)), 0.19, 0.16, None),
-        (Vector((0.0, -0.01, 1.66)), 0.24, 0.19, None),
-        (Vector((0.0, -0.01, 1.92)), 0.30, 0.22, None),
-        (Vector((0.0, 0.00, 2.12)), 0.23, 0.18, None),
-        (Vector((0.0, 0.00, 2.24)), 0.11, 0.11, None),
-    ]
-    add_lofted_tube(bm, torso_rings, mat_index=0, seg=14)
-
-    # Radiant Emerald Spirit Heart nested inside carved bark ribcage (swells in Phase 2!)
-    add_uv_orb(bm, Vector((0.0, -0.17, 1.82)), 0.135, 0.11, 0.175, mat_index=4, u_seg=14, v_seg=10)
-    # Golden filigree waist & collar bands
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0.0, 0.00, 1.42)), 0.21, 0.18, None),
-            (Vector((0.0, 0.00, 1.50)), 0.22, 0.185, None),
-        ],
-        mat_index=5,
-        seg=14,
-    )
-    # Dramatic high gothic dryad petal collar behind shoulders
-    for side in (-1.0, 1.0):
-        add_petal_fin(
-            bm,
-            Vector((side * 0.16, 0.10, 2.04)),
-            Vector((side * 0.42, 0.26, 2.38)),
-            Vector((side * 0.56, 0.36, 2.66)),
-            width=0.34,
-            mat_index=2,
-        )
-        add_petal_fin(
-            bm,
-            Vector((side * 0.28, 0.06, 2.02)),
-            Vector((side * 0.62, 0.16, 2.18)),
-            Vector((side * 0.88, 0.22, 2.24)),
-            width=0.28,
-            mat_index=1,
-        )
-
-    # 3. Pale Porcelain Dryad Mask-Head + Towering Antler-Branch Crown (Z: 2.22 .. 3.12)
-    head_rings = [
-        (Vector((0.0, -0.01, 2.24)), 0.11, 0.11, None),
-        (Vector((0.0, -0.03, 2.36)), 0.155, 0.165, None),
-        (Vector((0.0, -0.02, 2.50)), 0.160, 0.170, None),
-        (Vector((0.0, 0.00, 2.62)), 0.105, 0.115, None),
-    ]
-    add_lofted_tube(bm, head_rings, mat_index=3, seg=14)
-    # Glowing emerald dryad eyes + golden circlet
-    for side in (-1.0, 1.0):
-        add_uv_orb(bm, Vector((side * 0.058, -0.172, 2.45)), 0.026, 0.016, 0.014, mat_index=4, u_seg=8, v_seg=6)
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0.0, -0.02, 2.52)), 0.172, 0.180, None),
-            (Vector((0.0, -0.02, 2.57)), 0.176, 0.182, None),
-        ],
-        mat_index=5,
-        seg=14,
-    )
-
-    # Symmetrical towering Arch-Dryad Crown Branches + Glowing Floating Emerald Halo Orbs (up to Z=3.12m!)
-    for side in (-1.0, 1.0):
-        crown_main = [
-            (Vector((side * 0.11, 0.00, 2.56)), 0.042),
-            (Vector((side * 0.28, 0.06, 2.78)), 0.032),
-            (Vector((side * 0.44, 0.10, 3.00)), 0.018),
-            (Vector((side * 0.36, 0.08, 3.12)), 0.008),
-        ]
-        add_branch(bm, crown_main, mat_index=0, seg=7)
-        crown_sub = [
-            (Vector((side * 0.24, 0.04, 2.72)), 0.024),
-            (Vector((side * 0.50, 0.00, 2.86)), 0.014),
-            (Vector((side * 0.62, -0.04, 2.94)), 0.006),
-        ]
-        add_branch(bm, crown_sub, mat_index=5, seg=6)
-        add_uv_orb(bm, Vector((side * 0.36, 0.05, 2.98)), 0.045, 0.045, 0.045, mat_index=4, u_seg=10, v_seg=8)
-    # Central crown jewel orb
-    add_uv_orb(bm, Vector((0.0, -0.04, 2.88)), 0.058, 0.058, 0.072, mat_index=4, u_seg=10, v_seg=8)
-
-    # 4. Graceful Long Dryad Arms + Flowing Whip-Vine Sleeves (for sweeping VineSweep & SporeBarrage!)
-    for side in (-1.0, 1.0):
-        arm_pts = [
-            (Vector((side * 0.28, 0.00, 2.02)), 0.074),
-            (Vector((side * 0.56, -0.04, 1.84)), 0.058),
-            (Vector((side * 0.84, -0.18, 1.62)), 0.044),
-            (Vector((side * 1.08, -0.32, 1.44)), 0.028),
-        ]
-        add_branch(bm, arm_pts, mat_index=0, seg=8)
-        # Hanging wilted sleeve drapes
-        add_petal_fin(
-            bm,
-            Vector((side * 0.52, -0.04, 1.84)),
-            Vector((side * 0.76, -0.14, 1.38)),
-            Vector((side * 0.94, -0.22, 0.94)),
-            width=0.30,
-            mat_index=1,
-        )
-        # Glowing emerald energy focus at fingertips
-        add_uv_orb(bm, Vector((side * 1.10, -0.34, 1.42)), 0.064, 0.064, 0.064, mat_index=4, u_seg=10, v_seg=8)
-
-    mesh = bpy.data.meshes.new("Titania_Mesh")
-    bm.normal_update()
-    bm.to_mesh(mesh)
-    bm.free()
-    for poly in mesh.polygons:
-        poly.use_smooth = True
-
-    obj = bpy.data.objects.new("Boss_Titania", mesh)
-    collection.objects.link(obj)
-    for k in ("dark_bark", "withered_sage", "wilted_maroon", "porcelain_skin", "emerald_core", "gold_filigree"):
-        obj.data.materials.append(mats[k])
-    return obj
-
-
-def build_armature_and_skin(mesh_obj, collection):
-    arm_data = bpy.data.armatures.new("TitaniaRig_Data")
-    arm_obj = bpy.data.objects.new("Boss_Titania_Rig", arm_data)
-    collection.objects.link(arm_obj)
-    bpy.context.view_layer.objects.active = arm_obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    eb = arm_data.edit_bones
-
-    def add_bone(name, head, tail, parent=None, connect=False):
-        b = eb.new(name)
-        b.head = Vector(head)
-        b.tail = Vector(tail)
-        if parent:
-            b.parent = eb[parent]
-            b.use_connect = connect
-        return b
-
-    add_bone("Root", (0, 0, 0), (0, 0, 0.30))
-    add_bone("GownBase", (0, 0.02, 0.30), (0, 0.01, 1.42), "Root")
-    add_bone("Torso", (0, 0.01, 1.42), (0, 0.00, 2.20), "GownBase", True)
-    add_bone("SpiritHeart", (0, -0.17, 1.82), (0, -0.32, 1.82), "Torso")
-    add_bone("HeadCrown", (0, 0.00, 2.20), (0, 0.00, 3.04), "Torso", True)
-
-    for tag, s in (("L", 1.0), ("R", -1.0)):
-        add_bone(f"UpperArm.{tag}", (s * 0.28, 0.00, 2.02), (s * 0.64, -0.08, 1.78), "Torso")
-        add_bone(f"VineArm.{tag}", (s * 0.64, -0.08, 1.78), (s * 1.10, -0.34, 1.42), f"UpperArm.{tag}", True)
-
-    bpy.ops.object.mode_set(mode="OBJECT")
-
-    mesh_obj.parent = arm_obj
-    mod = mesh_obj.modifiers.new(name="Armature", type="ARMATURE")
-    mod.object = arm_obj
-
-    deform_bones = [b.name for b in arm_obj.data.bones if b.name != "Root"]
-    vgroups = {bn: mesh_obj.vertex_groups.new(name=bn) for bn in deform_bones}
-
-    def seg_dist(p, a, b):
-        ab = b - a
-        t = max(0.0, min(1.0, (p - a).dot(ab) / max(1e-6, ab.length_squared)))
-        return (p - (a + ab * t)).length
-
-    bones = arm_obj.data.bones
-    heart_pos = Vector((0.0, -0.17, 1.82))
-    for v in mesh_obj.data.vertices:
-        co = v.co
-        if (co - heart_pos).length <= 0.18 and co.y < -0.06:
-            vgroups["SpiritHeart"].add([v.index], 1.0, "REPLACE")
-            continue
-        if co.z >= 2.26 and abs(co.x) <= 0.68:
-            vgroups["HeadCrown"].add([v.index], 1.0, "REPLACE")
-            continue
-        weights = []
-        for bn in deform_bones:
-            if bn in ("SpiritHeart", "HeadCrown"):
-                continue
-            b = bones[bn]
-            d = seg_dist(co, b.head_local, b.tail_local)
-            w = 1.0 / ((d + 0.07) ** 3.2)
-            weights.append((w, bn))
-        weights.sort(reverse=True)
-        top = weights[:2]
-        tot = sum(w for w, _ in top)
-        for w, bn in top:
-            vgroups[bn].add([v.index], w / tot, "REPLACE")
-
-    return arm_obj
-
-
-def set_pose(arm_obj, bname, rot_deg=(0, 0, 0), loc=(0, 0, 0), scale=(1, 1, 1)):
-    pb = arm_obj.pose.bones[bname]
-    pb.rotation_mode = "XYZ"
-    pb.rotation_euler = Euler([math.radians(d) for d in rot_deg], "XYZ")
-    pb.location = Vector(loc)
-    pb.scale = Vector(scale)
-
-
-def reset_pose(arm_obj):
-    for pb in arm_obj.pose.bones:
-        pb.rotation_mode = "XYZ"
-        pb.location = Vector((0, 0, 0))
-        pb.rotation_euler = Euler((0, 0, 0), "XYZ")
-        pb.scale = Vector((1, 1, 1))
-
-
-def key_all(arm_obj, frame):
-    for pb in arm_obj.pose.bones:
-        pb.keyframe_insert(data_path="location", frame=frame)
-        pb.keyframe_insert(data_path="rotation_euler", frame=frame)
-        pb.keyframe_insert(data_path="scale", frame=frame)
-
-
-def build_animations(arm_obj):
-    arm_obj.animation_data_create()
-
-    def create_clip(name, fn):
-        act = bpy.data.actions.new(name=name)
-        act.use_fake_user = True
-        arm_obj.animation_data.action = act
-        reset_pose(arm_obj)
-        fn()
-        track = arm_obj.animation_data.nla_tracks.new()
-        track.name = name
-        end_f = int(max(act.frame_range[1], 2))
-        strip = track.strips.new(name, 1, act)
-        strip.action_frame_start = 1
-        strip.action_frame_end = end_f
-        track.mute = True
-
-    def anim_idle():
-        for f, hover, sway, pulse in ((1, 0.0, -3, 0.96), (25, 0.08, 3, 1.12), (49, 0.0, -3, 0.96)):
-            reset_pose(arm_obj)
-            set_pose(arm_obj, "GownBase", loc=(0, 0, hover))
-            set_pose(arm_obj, "Torso", rot_deg=(2, sway, 0))
-            set_pose(arm_obj, "SpiritHeart", scale=(pulse, pulse, pulse))
-            set_pose(arm_obj, "UpperArm.L", rot_deg=(0, 0, sway * 2))
-            set_pose(arm_obj, "UpperArm.R", rot_deg=(0, 0, -sway * 2))
-            key_all(arm_obj, f)
-
-    def anim_float_move():
-        for f, hover, tilt in ((1, 0.04, 10), (16, 0.14, 16), (31, 0.04, 10)):
-            reset_pose(arm_obj)
-            set_pose(arm_obj, "GownBase", rot_deg=(tilt, 0, 0), loc=(0, 0, hover))
-            set_pose(arm_obj, "HeadCrown", rot_deg=(-tilt * 0.7, 0, 0))
-            set_pose(arm_obj, "UpperArm.L", rot_deg=(-18, 0, -16))
-            set_pose(arm_obj, "UpperArm.R", rot_deg=(-18, 0, 16))
-            key_all(arm_obj, f)
-
-    def anim_telegraph():
-        # Rises dramatically, arms spread wide, SpiritHeart glows & expands!
-        reset_pose(arm_obj)
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "GownBase", loc=(0, 0.06, 0.18))
-        set_pose(arm_obj, "Torso", rot_deg=(-16, 0, 0))
-        set_pose(arm_obj, "SpiritHeart", scale=(1.55, 1.55, 1.55))
-        set_pose(arm_obj, "UpperArm.L", rot_deg=(-45, 0, -38))
-        set_pose(arm_obj, "UpperArm.R", rot_deg=(-45, 0, 38))
-        key_all(arm_obj, 12)
-        key_all(arm_obj, 22)
-
-    def anim_vine_sweep():
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "Torso", rot_deg=(-10, 0, 42))
-        set_pose(arm_obj, "UpperArm.R", rot_deg=(-35, 0, 45))
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "Torso", rot_deg=(18, 0, -48))
-        set_pose(arm_obj, "UpperArm.R", rot_deg=(36, 0, -52))
-        set_pose(arm_obj, "VineArm.R", rot_deg=(24, 0, -35))
-        set_pose(arm_obj, "UpperArm.L", rot_deg=(-22, 0, -35))
-        key_all(arm_obj, 9)
-
-        reset_pose(arm_obj)
-        key_all(arm_obj, 22)
-
-    def anim_spore_barrage():
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "Torso", rot_deg=(-14, 0, 0))
-        set_pose(arm_obj, "SpiritHeart", scale=(1.45, 1.45, 1.45))
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "Torso", rot_deg=(22, 0, 0))
-        set_pose(arm_obj, "SpiritHeart", scale=(0.82, 0.82, 0.82))
-        set_pose(arm_obj, "UpperArm.L", rot_deg=(48, 0, 26))
-        set_pose(arm_obj, "UpperArm.R", rot_deg=(48, 0, -26))
-        key_all(arm_obj, 8)
-
-        reset_pose(arm_obj)
-        key_all(arm_obj, 20)
-
-    def anim_phase2_roar():
-        # Dramatic 50% HP Phase 2 transformation shriek!
-        reset_pose(arm_obj)
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "GownBase", loc=(0, 0, 0.28))
-        set_pose(arm_obj, "Torso", rot_deg=(-26, 0, 0))
-        set_pose(arm_obj, "HeadCrown", rot_deg=(-24, 0, 0))
-        set_pose(arm_obj, "SpiritHeart", scale=(1.85, 1.85, 1.85))
-        set_pose(arm_obj, "UpperArm.L", rot_deg=(-68, 0, -42))
-        set_pose(arm_obj, "UpperArm.R", rot_deg=(-68, 0, 42))
-        key_all(arm_obj, 14)
-        key_all(arm_obj, 26)
-
-        reset_pose(arm_obj)
-        key_all(arm_obj, 36)
-
-    def anim_death():
-        reset_pose(arm_obj)
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "GownBase", rot_deg=(42, 0, 12), loc=(0, -0.18, -0.45))
-        set_pose(arm_obj, "Torso", rot_deg=(48, 0, -10))
-        set_pose(arm_obj, "SpiritHeart", scale=(0.20, 0.20, 0.20))
-        set_pose(arm_obj, "UpperArm.L", rot_deg=(60, 0, -35))
-        set_pose(arm_obj, "UpperArm.R", rot_deg=(60, 0, 35))
-        key_all(arm_obj, 24)
-
-    create_clip("Titania_Idle", anim_idle)
-    create_clip("Titania_FloatMove", anim_float_move)
-    create_clip("Titania_Telegraph", anim_telegraph)
-    create_clip("Titania_VineSweep", anim_vine_sweep)
-    create_clip("Titania_SporeBarrage", anim_spore_barrage)
-    create_clip("Titania_Phase2Roar", anim_phase2_roar)
-    create_clip("Titania_Death", anim_death)
-
-    reset_pose(arm_obj)
-    arm_obj.animation_data.action = None
-    for t in arm_obj.animation_data.nla_tracks:
-        t.mute = False
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from miscast_model_kit import *  # noqa: E402,F403
+
+
+def wing_outline(points, tatter, seed):
+    """Smooth closed outline with ragged notches along the trailing edge."""
+    rnd = random.Random(seed)
+    pts = spline([(*p, 0) for p in points], 6)
+    out = []
+    for i, p in enumerate(pts):
+        u = i / len(pts)
+        k = 1.0
+        if tatter[0] < u < tatter[1] and i % 3 == 1:
+            k = rnd.uniform(0.74, 0.92)
+        out.append((points[0][0] + (p[0] - points[0][0]) * k, points[0][1] + (p[1] - points[0][1]) * k))
+    return out[1:-1]
 
 
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.render.fps = 30
-    scene.unit_settings.system = "METRIC"
-    scene.unit_settings.scale_length = 1.0
+    m = Model("Boss_Titania", 1.7)
+    M = m.material
+    M("skin", "Mat_Titania_AshBark", "#8F8B78")
+    M("bark", "Mat_Titania_DarkBark", "#33291F")
+    M("petal", "Mat_Titania_WiltedMaroon", "#6E2A33")
+    M("sage", "Mat_Titania_WitheredSage", "#5B6240")
+    M("pale", "Mat_Titania_FadedPetal", "#A5927A")
+    M("mask", "Mat_Titania_Porcelain", "#DDD5C4", rough=0.35)
+    M("hair", "Mat_Titania_WillowHair", "#3F4A36")
+    M("wing", "Mat_Titania_MothWing", "#7C6248")
+    M("wingd", "Mat_Titania_MothWingDark", "#2A2023")
+    M("gold", "Mat_Titania_PaleGold", "#B08A3E", metallic=0.5, rough=0.4)
+    M("ink", "Mat_Titania_InkLine", "#14151A")
+    M("glow", "Mat_Titania_BlightHeart", "#7CF2A6", glow=5)
 
-    col = bpy.data.collections.new("MISCAST_Boss_Titania")
-    scene.collection.children.link(col)
-
-    mats = {
-        "dark_bark": make_mat("Mat_Titania_DarkBark", "#1C211D", roughness=0.88),
-        "withered_sage": make_mat("Mat_Titania_WitheredSage", "#3D5842", roughness=0.82),
-        "wilted_maroon": make_mat("Mat_Titania_WiltedMaroon", "#61242B", roughness=0.84),
-        "porcelain_skin": make_mat("Mat_Titania_PorcelainMask", "#DEDAD0", roughness=0.52),
-        "emerald_core": make_mat("Mat_Titania_EmeraldHeart", "#56F298", roughness=0.20, emission_strength=3.4),
-        "gold_filigree": make_mat("Mat_Titania_GoldFiligree", "#D4A843", roughness=0.36, metallic=0.70),
+    b = {
+        "Root": ((0, 0, 0), (0, 0, 0.4), None),
+        "Hips": ((0, 0.02, 1.48), (0, 0.01, 1.78), "Root"),
+        "Chest": ((0, 0.01, 1.78), (0, 0.0, 2.26), "Hips"),
+        "Core": ((0, -0.17, 2.08), (0, -0.32, 2.08), "Chest"),
+        "Neck": ((0, 0.0, 2.26), (0, -0.02, 2.44), "Chest"),
+        "Head": ((0, -0.02, 2.44), (0, -0.02, 2.86), "Neck"),
+        "SkirtF": ((0, -0.18, 1.40), (0, -0.52, 0.30), "Hips"),
+        "SkirtB": ((0, 0.20, 1.40), (0, 0.66, 0.30), "Hips"),
     }
+    for t, s in (("L", 1), ("R", -1)):
+        b[f"UpperArm.{t}"] = ((s * 0.255, 0.0, 2.24), (s * 0.50, 0.03, 1.94), "Chest")
+        b[f"LowerArm.{t}"] = ((s * 0.50, 0.03, 1.94), (s * 0.66, -0.16, 1.66), f"UpperArm.{t}")
+        b[f"Hand.{t}"] = ((s * 0.66, -0.16, 1.66), (s * 0.70, -0.23, 1.50), f"LowerArm.{t}")
+        b[f"WingUp.{t}"] = ((s * 0.09, 0.14, 2.18), (s * 0.80, 0.36, 2.70), "Chest")
+        b[f"WingLow.{t}"] = ((s * 0.08, 0.14, 2.02), (s * 0.62, 0.34, 1.55), "Chest")
+        b[f"Skirt.{t}"] = ((s * 0.20, 0.02, 1.40), (s * 0.62, 0.06, 0.30), "Hips")
+    b["Scythe"] = ((-0.70, -0.24, 1.56), (-0.70, -0.90, 1.56), "Hand.R")
+    m.rig(b)
+    SK = ["Hips", "SkirtF", "SkirtB", "Skirt.L", "Skirt.R"]
 
-    mesh_obj = build_titania_mesh(mats, col)
-    arm_obj = build_armature_and_skin(mesh_obj, col)
-    build_animations(arm_obj)
-    print("BUILD_BOSS_TITANIA_OK")
+    # Torso, arms and neck: one smooth ashen body.
+    body = tube([(0, 0.02, 1.42), (0, 0.015, 1.60), (0, 0.005, 1.78), (0, -0.01, 1.98), (0, -0.015, 2.12), (0, 0.005, 2.25), (0, 0.0, 2.36), (0, -0.015, 2.50)],
+                [(0.200, 0.160), (0.165, 0.128), (0.118, 0.098), (0.165, 0.125), (0.190, 0.132), (0.150, 0.088), (0.064, 0.062), (0.056, 0.058)], seg=18)
+    arm = tube([(0.12, 0.0, 2.235), (0.245, 0.0, 2.235), (0.375, 0.015, 2.09), (0.50, 0.03, 1.94), (0.585, -0.07, 1.80), (0.66, -0.16, 1.66)], [0.062, 0.076, 0.056, 0.046, 0.044, 0.030])
+    collar = tube([(0.03, -0.085, 2.285), (0.13, -0.075, 2.300), (0.24, -0.005, 2.285)], [0.012, 0.016, 0.010], seg=7)
+    bust = ball((0.078, -0.080, 2.085), (0.086, 0.076, 0.078))
+    sk = fuse(body + (arm + collar + bust).both(), 0.0125, 3, 4200)
+    m.add(sk, "skin", ["Hips", "Chest", "Neck", "Head", "UpperArm.L", "LowerArm.L", "UpperArm.R", "LowerArm.R"])
+    sf = Surface(sk)
+
+    # Hands: long twig fingers; the right one closes on the scythe.
+    for s, grip in ((1, False), (-1, True)):
+        w = V((s * 0.66, -0.16, 1.66))
+        hd = V((s * 0.18, -0.32, -0.93)).normalized()
+        g = tube([tuple(w - hd * 0.03), tuple(w + hd * 0.05), tuple(w + hd * 0.11)], [(0.028, 0.026), (0.022, 0.038), (0.018, 0.040)], up=(1, 0, 0), seg=10)
+        for i in range(4):
+            y = -0.045 + i * 0.030
+            if grip:
+                c = V((-0.70, -0.24, 1.56))
+                p = [tuple(c + V((-0.034, y, 0.020))), tuple(c + V((-0.034, y, -0.026))), tuple(c + V((0.012, y, -0.040))), tuple(c + V((0.036, y, -0.004)))]
+                g = g + tube(p, [0.015, 0.014, 0.012, 0.006], seg=7, sub=3)
+            else:
+                a = w + hd * 0.10 + V((0.008, y, 0))
+                p = [tuple(a), tuple(a + V((0.045, y * 0.9 - 0.02, -0.085))), tuple(a + V((0.020, y * 1.8 - 0.05, -0.20)))]
+                g = g + tube(p, [0.014, 0.012, 0.0015], seg=7, sub=3)
+        t = w + hd * 0.04
+        g = g + tube([tuple(t), tuple(t + V((-s * 0.045, -0.05, -0.04))), tuple(t + V((-s * 0.050, -0.075, -0.11)))], [0.016, 0.013, 0.002], seg=7)
+        m.add(g, "skin", f"Hand.{'L' if s > 0 else 'R'}")
+        # Bark gauntlets climbing the forearm.
+        for k in range(5):
+            u = 0.10 + k * 0.17
+            q = V((s * 0.50, 0.03, 1.94)).lerp(V((s * 0.66, -0.16, 1.66)), u)
+            d = rot_deg(0, 0, k * 75) @ V((1, 0, 0))
+            m.add(blade([tuple(q + d * 0.044), tuple(q + d * 0.066 + V((0, 0.012, 0.055))), tuple(q + d * 0.092 + V((0, 0.03, 0.140)))], [0.034, 0.030, 0.002], normal=tuple(d), thick=0.012, cup=-0.5, sub=3), "bark", f"LowerArm.{'L' if s > 0 else 'R'}")
+
+    # Corset: overlapping bark leaves and gold filigree.
+    for row, (z, rx, ry, n, l) in enumerate(((2.175, 0.206, 0.182, 12, 0.27), (1.965, 0.176, 0.150, 11, 0.21), (1.83, 0.136, 0.116, 10, 0.20), (1.68, 0.150, 0.122, 11, 0.22))):
+        for i in range(n):
+            a = (i + 0.5 * (row % 2)) * 2 * math.pi / n
+            x, y = math.sin(a), -math.cos(a)
+            flare = 1.28 if row == 3 else 1.0
+            m.add(blade([(x * rx * 0.96, y * ry * 0.96, z), (x * rx * 0.99, y * ry * 0.99, z - l * 0.55), (x * rx * flare * 0.93, y * ry * flare * 0.93, z - l)], [0.046, 0.054, 0.003], normal=(x, y, 0), thick=0.014, cup=-0.35, sub=3), "bark" if (i + row) % 3 else "petal", ["Hips", "Chest"])
+    m.add(tube([(0.150 * math.sin(a), 0.012 - 0.128 * math.cos(a), 1.545 - 0.05 * math.cos(a)) for a in [k * math.pi / 7 for k in range(14)]], (0.020, 0.012), seg=7, sub=2, closed=True, up=(0, 0, 1)), "gold", "Hips")
+    m.add(tube([(0.103 * math.sin(a), -0.004 - 0.099 * math.cos(a), 2.325 - 0.022 * math.cos(a)) for a in [k * math.pi / 6 for k in range(12)]], (0.011, 0.018), seg=7, sub=2, closed=True), "gold", "Chest")
+
+    # Blossom heart.
+    hc = V((0, -0.165, 2.085))
+    m.add(ball(hc + V((0, -0.012, 0)), (0.050, 0.044, 0.056), seg=14, rings=9), "glow", "Core", ao=0)
+    for ring, (n, l, lift, mat) in enumerate(((7, 0.150, 0.02, "petal"), (6, 0.105, 0.06, "pale"))):
+        for i in range(n):
+            a = i * 2 * math.pi / n + ring * 0.4
+            d = V((math.sin(a), 0, math.cos(a)))
+            m.add(blade([tuple(hc + d * 0.030), tuple(hc + d * l * 0.62 + V((0, -lift, 0))), tuple(hc + d * l + V((0, -lift * 0.7 + 0.035, 0)))], [0.018, 0.036, 0.003], normal=tuple(V((0, -1, 0)) + d * 0.3), thick=0.009, cup=0.35, sub=3), mat, "Chest", ao=0.6)
+
+    # Gown: dark bell under three tiers of wilted, curling petals.
+    bell = lathe([(0.17, 1.50), (0.24, 1.36), (0.33, 1.05), (0.44, 0.66), (0.56, 0.28), (0.62, 0.05), (0.52, 0.02)], (0, 0.03, 0), 28, (1.0, 0.92))
+    m.add(fuse(bell, 0.03, 1, 1500), "bark", SK)
+    rnd = random.Random(12)
+    for tier, (z0, r0, l, spread, n, w, mats) in enumerate((
+        (0.80, 0.42, 0.90, 0.46, 15, 0.145, ("bark", "petal", "bark")),
+        (1.17, 0.31, 0.88, 0.40, 13, 0.140, ("petal", "petal", "sage")),
+        (1.52, 0.185, 0.80, 0.36, 11, 0.118, ("sage", "petal", "pale")),
+    )):
+        for i in range(n):
+            a = (i + 0.5 * tier) * 2 * math.pi / n + rnd.uniform(-0.05, 0.05)
+            x, y = math.sin(a), -math.cos(a) * 0.93
+            ll = l * rnd.uniform(0.80, 1.02)
+            back = 1 + 0.20 * max(0, y)
+            r1, r2 = r0 + spread * 0.42 * back, r0 + spread * 0.80 * back
+            zt = max(0.035, z0 - ll)
+            pts = [(x * r0, 0.03 + y * r0, z0), (x * r1, 0.03 + y * r1, z0 - ll * 0.42), (x * r2, 0.03 + y * r2, z0 - (z0 - zt) * 0.84), (x * (r2 + 0.10), 0.03 + y * (r2 + 0.10), zt + 0.02 + 0.06 * rnd.random())]
+            m.add(blade(pts, [w * 0.55, w, w * 0.78, 0.004], normal=(x, y, 0.35), thick=0.014, cup=-0.28, wave=0.9, sub=4), mats[i % 3], SK,
+                  tint=lambda c, nn, zz=z0: ((0.62 + 0.38 * min(1, max(0, (c.z - zz + 0.75) / 0.5))),) * 3)
+    for i in range(10):                                  # roots dragging under the hem
+        a = i * math.pi / 5 + 0.2
+        x, y = math.sin(a), -math.cos(a)
+        r = 0.86 + 0.12 * (i % 3) + (0.16 if y > 0.3 else 0)
+        m.add(tube([(x * 0.50, y * 0.46, 0.17), (x * 0.68, y * 0.64, 0.045), (x * r - y * 0.10, y * r + x * 0.10, 0.030), (x * (r + 0.12) - y * 0.24, y * (r + 0.12) + x * 0.24, 0.010)], [0.040, 0.034, 0.020, 0.003], seg=7), "bark", SK)
+
+    # Head reuses the shared face sculpt, enlarged and worn as porcelain.
+    col = Collector()
+    add_face(col, "mask", "ink", "ink", 0.86)
+    k, piv, to = 1.42, V((0, 0.0, 1.50)), V((0, -0.022, 2.455))
+    items = []
+    for i, it in enumerate(col.items):
+        if it[1] == "mask" or i >= len(col.items) - 1:
+            items.append(it)
+    head0 = col.items[0][0]
+    s0 = Surface(head0)
+    for sx in (1, -1):                                   # lowered lids, light leaking like tears
+        eye = [(sx * 0.018, -1, 1.601), (sx * 0.040, -1, 1.594), (sx * 0.068, -1, 1.608)]
+        items.append((s0.line(eye, [0.003, 0.0085, 0.0025], lift=0.0015, seg=7, flat=0.5), "ink", None, dict(ao=0)))
+        items.append((s0.line(eye, [0.001, 0.0042, 0.001], lift=0.0045, seg=6, flat=0.6), "glow", None, dict(ao=0)))
+        items.append((s0.line([(sx * 0.044, -1, 1.590), (sx * 0.047, -1, 1.565), (sx * 0.043, -1, 1.535)], [0.0032, 0.0022, 0.0004], lift=0.001), "glow", None, dict(ao=0)))
+        items.append((s0.line([(sx * 0.014, -1, 1.634), (sx * 0.040, -1, 1.648), (sx * 0.078, -1, 1.634)], [0.002, 0.0042, 0.001], lift=0.001), "ink", None, dict(ao=0)))
+    items.append((crack_web(s0, (-0.035, -1, 1.70), 175, 0.13, seed=71, width=0.0035), "ink", None, dict(ao=0)))
+    col.items = items
+    col.emit(m, "Head", k, piv, to)
+    hc2 = to + (V((0, 0.014, 1.652)) - piv) * k          # skull centre
+
+    # Willow hair, parted at the brow and falling past the waist.
+    for i in range(30):
+        u = i / 29
+        a = math.radians(58 + u * 244)
+        x, y = math.sin(a), -math.cos(a)
+        ln = 0.95 + 0.45 * math.sin(math.pi * u) + rnd.uniform(-0.12, 0.12)
+        side = 1.25 if y < 0.2 else 1.0
+        pts = [tuple(hc2 + V((x * 0.03, -0.04 + y * 0.03, 0.188))), tuple(hc2 + V((x * 0.150, y * 0.170, 0.085))), tuple(hc2 + V((x * 0.185, y * 0.205 + 0.01, -0.13))),
+               tuple(hc2 + V((x * 0.20 * side, 0.05 + y * 0.23, -0.13 - ln * 0.45))), tuple(hc2 + V((x * 0.25 * side, 0.09 + y * 0.27, -0.13 - ln)))]
+        m.add(tube(pts, [(0.030, 0.014), (0.036, 0.018), (0.034, 0.017), (0.024, 0.012), (0.002, 0.002)], seg=6, sub=4, up=(x, y, 0)), "hair", ["Head", "Neck", "Chest"], tint=lambda c, nn, v=rnd.uniform(0.65, 1): (v, v, v))
+
+    # Antler crown with a gold circlet, dead leaves and three lit buds.
+    m.add(tube([tuple(hc2 + V((0.158 * math.sin(a), -0.178 * math.cos(a), 0.088 - 0.012 * math.cos(a)))) for a in [k_ * math.pi / 8 for k_ in range(16)]], (0.012, 0.022), seg=7, sub=2, closed=True), "gold", "Head")
+    m.add(ball(hc2 + V((0, -0.188, 0.082)), (0.017, 0.013, 0.026), seg=10, rings=7), "glow", "Head", ao=0)
+    for sx in (1, -1):
+        def P(x, y, z):
+            return tuple(hc2 + V((sx * x, y, z)))
+        ant = tube([P(0.085, -0.09, 0.115), P(0.150, -0.06, 0.255), P(0.285, -0.02, 0.365), P(0.330, -0.04, 0.520), P(0.265, -0.09, 0.690)], [0.030, 0.026, 0.021, 0.015, 0.002], seg=8)
+        for q in ((P(0.135, -0.065, 0.235), P(0.090, -0.12, 0.370), P(0.105, -0.17, 0.480)), (P(0.250, -0.025, 0.345), P(0.385, 0.02, 0.400), P(0.480, 0.0, 0.500)), (P(0.325, -0.035, 0.490), P(0.420, -0.03, 0.600), P(0.430, -0.07, 0.700)), (P(0.200, -0.035, 0.305), P(0.215, 0.06, 0.420), P(0.180, 0.11, 0.530))):
+            ant = ant + tube(q, [0.019, 0.013, 0.002], seg=7)
+        m.add(fuse(ant, 0.0085, 1, 1300), "bark", "Head")
+        for q, l in ((P(0.300, -0.03, 0.40), 0.15), (P(0.385, 0.02, 0.40), 0.17), (P(0.160, -0.06, 0.27), 0.12), (P(0.415, -0.03, 0.59), 0.14)):
+            q = V(q)
+            m.add(blade([tuple(q), tuple(q + V((sx * 0.022, -0.02, -l * 0.5))), tuple(q + V((sx * 0.006, 0.0, -l)))], [0.008, 0.028, 0.002], thick=0.007, cup=0.4, sub=3), "petal", "Head")
+        for q in (P(0.268, -0.09, 0.685), P(0.480, 0.0, 0.500)):
+            m.add(ball(q, 0.018, seg=8, rings=6), "glow", "Head", ao=0)
+
+    # Shoulder mantle of dead petals.
+    for sx in (1, -1):
+        for i in range(6):
+            a = math.radians(-60 + i * 48)
+            c = V((sx * 0.215, 0.0, 2.300))
+            d = V((sx * (0.55 + 0.45 * math.cos(a)), math.sin(a), 0)).normalized()
+            m.add(blade([tuple(c + d * 0.01), tuple(c + d * 0.12 + V((0, 0, -0.015))), tuple(c + d * 0.24 + V((0, 0, -0.13 - 0.03 * (i % 2))))], [0.030, 0.062, 0.003], normal=tuple(V((0, 0, 1)) + d * 0.5), thick=0.012, cup=-0.35), "petal" if i % 2 else "bark", ["Chest", f"UpperArm.{'L' if sx > 0 else 'R'}"])
+
+    # Moth wings: tattered sails with dark borders, eye spots and ink veins.
+    up_pts = [(0.03, 0.00), (0.16, 0.24), (0.52, 0.62), (0.98, 0.80), (1.22, 0.70), (1.16, 0.42), (0.98, 0.16), (0.70, -0.06), (0.34, -0.14), (0.03, 0.00)]
+    lo_pts = [(0.03, 0.00), (0.30, 0.05), (0.62, -0.06), (0.80, -0.34), (0.74, -0.66), (0.60, -0.98), (0.48, -0.70), (0.30, -0.52), (0.12, -0.26), (0.03, 0.00)]
+    for nm, pts, tat, root, tilt, spot, veins, seed in (
+        ("WingUp.L", up_pts, (0.45, 0.93), V((0.07, 0.15, 2.17)), (-8, 0, 20), (0.80, 0.42, 0.125), ((1.13, 0.68), (1.06, 0.38), (0.86, 0.10), (0.55, -0.06), (0.60, 0.60)), 3),
+        ("WingLow.L", lo_pts, (0.30, 0.92), V((0.06, 0.16, 2.02)), (6, 0, 26), (0.56, -0.36, 0.095), ((0.72, -0.30), (0.66, -0.62), (0.57, -0.88), (0.30, -0.46)), 5),
+    ):
+        ol = wing_outline(pts, tat, seed)
+        put = (lambda g: g.moved(root, tilt))
+        base = fan(ol, (0.03, 0.0), 6, 0.022, 0.07)
+        edge_r = [math.hypot(x, z) for x, z in ol]
+        def mat(c, n, root=root, tilt=tilt, ol=ol, er=edge_r):
+            q = rot_deg(*tilt).inverted() @ (V((abs(c.x), c.y, c.z)) - root)
+            a = math.atan2(q.z, q.x)
+            j = min(range(len(ol)), key=lambda i: abs(math.atan2(ol[i][1], ol[i][0]) - a))
+            return "wingd" if math.hypot(q.x, q.z) > er[j] * 0.80 else "wing"
+        m.mirror_add(put(base), mat, nm, ao=0.35)
+        wsf = Surface(base)
+        for d_ in ((0, 1, 0), (0, -1, 0)):
+            y0 = -3 if d_[1] > 0 else 3
+            for vx, vz in veins:
+                m.mirror_add(put(wsf.line([(0.05, y0, 0.0), (vx * 0.5, y0, vz * 0.5 + 0.03), (vx * 0.93, y0, vz * 0.93)], [0.013, 0.008, 0.002], d_, lift=0.001, sub=6)), "wingd", nm, ao=0)
+            for r_, mt, ry in ((1.0, "wingd", 0.030), (0.72, "pale", 0.037), (0.42, "ink", 0.043), (0.20, "glow", 0.049)):
+                h = wsf.hit((spot[0], y0, spot[1]), d_)
+                if h:
+                    m.mirror_add(put(ball(h[0], (spot[2] * r_, ry, spot[2] * r_ * 0.86), seg=16, rings=6)), mt, nm, ao=0)
+
+    # Thorn scythe.
+    shaft = [(-0.70, 0.95, 1.50), (-0.72, 0.45, 1.58), (-0.70, -0.24, 1.56), (-0.67, -0.80, 1.60), (-0.70, -1.32, 1.55)]
+    m.add(tube(shaft, [0.014, 0.024, 0.023, 0.026, 0.034], seg=8, sub=6), "bark", "Scythe")
+    path = [(-0.70, -1.30, 1.585), (-0.70, -1.34, 1.36), (-0.70, -1.20, 1.10), (-0.70, -0.92, 0.88), (-0.70, -0.56, 0.78)]
+    m.add(blade(path, [0.060, 0.098, 0.092, 0.062, 0.002], normal=(1, 0, 0), thick=0.030, cross=4, sub=6), "pale", "Scythe", flat=True, ao=0.4)
+    m.add(tube([(p[0], p[1] - 0.01, p[2]) for p in path[:4]], [0.030, 0.026, 0.020, 0.006], seg=7, sub=5), "bark", "Scythe")
+    for i, u in enumerate((0.12, 0.24, 0.36, 0.60, 0.74, 0.86)):
+        q = V(spline(shaft, 10)[int(u * 40)])
+        z = 1 if i % 2 else -1
+        m.add(tube([tuple(q), tuple(q + V((0, -0.03, 0.05 * z))), tuple(q + V((0, -0.075, 0.095 * z)))], [0.018, 0.012, 0.001], seg=6, sub=3), "bark", "Scythe")
+    m.add(tube([(-0.70, -1.34, 1.57), (-0.70, -1.47, 1.64), (-0.70, -1.52, 1.78)], [0.030, 0.020, 0.002], seg=7), "bark", "Scythe")
+    m.add(ball((-0.70, -1.30, 1.56), (0.034, 0.030, 0.034), seg=10, rings=7), "glow", "Scythe", ao=0)
+    m.build()
+
+    # ------------------------------------------------------------ clips
+    def pose(**k_):
+        return {a.replace("_", "."): v for a, v in k_.items()}
+    rest = pose(Chest=(-3, 0, 0), Head=(7, 0, 0), UpperArm_L=(-14, -4, 0), LowerArm_L=(-24, 0, 0), UpperArm_R=(-4, 4, 0), LowerArm_R=(-18, 0, 0), Scythe=(-58, -14, 0))
+
+    def hover(q, lean=0.0, amp=1.0):
+        s, c = math.sin(q), math.cos(q)
+        f = 9 * amp * math.sin(2 * q)
+        d = dict(rest)
+        d["Hips"] = dict(l=(0, 0, 0.035 * amp * c), r=(lean, 0, 0))
+        d["Chest"] = (-3 + 2 * c, 0, 2 * s)
+        d["Head"] = (7 - lean * 0.8 - 2 * c, 3 * s, 0)
+        d["WingUp.L"], d["WingUp.R"] = (0, -f, f * 1.4), (0, f, -f * 1.4)
+        d["WingLow.L"], d["WingLow.R"] = (0, f * 0.6, f), (0, -f * 0.6, -f)
+        d["SkirtF"], d["SkirtB"] = (2 * s + lean * 1.1, 0, 0), (2 * c + lean * 1.4, 0, 0)
+        d["Skirt.L"], d["Skirt.R"] = (lean * 1.2, -2 * s, 0), (lean * 1.2, 2 * c, 0)
+        d["UpperArm.L"] = (-14 + 3 * s, -4 - 3 * c, 0)
+        return d
+    m.clip("Titania_Idle", {1 + 6 * i: hover(i * math.pi / 4) for i in range(9)})
+    m.clip("Titania_FloatMove", {1 + 4 * i: hover(i * math.pi / 4, 13, 1.5) for i in range(9)})
+    spread = {"WingUp.L": (0, -16, -10), "WingUp.R": (0, 16, 10), "WingLow.L": (0, 10, -8), "WingLow.R": (0, -10, 8)}
+    wind = dict(pose(Hips=dict(l=(0, 0.06, 0.04), r=(-4, 0, -24)), Chest=(-10, 0, -34), Head=(2, 0, 50), Core=dict(s=1.45), UpperArm_R=(-62, 46, -40), LowerArm_R=(-28, 0, -20), Scythe=(-14, 0, -42),
+                     UpperArm_L=(-66, 6, -10), LowerArm_L=(-30, 0, 0)), **spread)
+    sweep = dict(pose(Hips=dict(l=(0, -0.14, -0.03), r=(12, 0, 26)), Chest=(16, 0, 40), Head=(-16, 0, -52), Core=dict(s=0.9), UpperArm_R=(-66, 0, 44), LowerArm_R=(-10, 0, 12), Scythe=(72, 0, 36),
+                      UpperArm_L=(24, -44, 0), LowerArm_L=(-14, 0, 0), SkirtB=(14, 0, 0), Skirt_L=(6, -6, 0), Skirt_R=(10, 6, 0)),
+                 **{"WingUp.L": (0, 12, 26), "WingUp.R": (0, -12, -26), "WingLow.L": (0, 0, 20), "WingLow.R": (0, 0, -20)})
+    m.clip("Titania_Telegraph", {1: rest, 14: wind, 26: dict(wind, Core=dict(s=1.65), Chest=(-12, 0, -38))})
+    m.clip("Titania_VineSweep", {1: wind, 6: sweep, 14: dict(sweep, Chest=(18, 0, 48)), 28: rest})
+    gather = dict(pose(Hips=dict(l=(0, 0.02, 0.10)), Chest=(-12, 0, 0), Head=(-4, 0, 0), Core=dict(s=1.7), UpperArm_L=(-74, 22, 0), LowerArm_L=(-52, 0, -26), UpperArm_R=(-20, 40, 0), LowerArm_R=(-30, 0, 0), Scythe=(-50, -30, 0)),
+                  **{"WingUp.L": (0, 14, 30), "WingUp.R": (0, -14, -30), "WingLow.L": (0, 0, 26), "WingLow.R": (0, 0, -26)})
+    burst = dict(pose(Hips=dict(l=(0, -0.04, 0.16), r=(6, 0, 0)), Chest=(10, 0, 0), Head=(-14, 0, 0), Core=dict(s=0.85), UpperArm_L=(-60, -62, 0), LowerArm_L=(-6, 0, 0), UpperArm_R=(-40, 62, 0), LowerArm_R=(-6, 0, 0), Scythe=(-44, -30, 0)), **spread)
+    m.clip("Titania_SporeBarrage", {1: rest, 12: gather, 16: burst, 22: gather, 26: burst, 32: gather, 36: burst, 48: rest})
+    curl = dict(pose(Hips=dict(l=(0, 0.02, -0.12), r=(16, 0, 0)), Chest=(34, 0, 0), Head=(26, 0, 0), Core=dict(s=0.5), UpperArm_L=(-60, 26, 0), LowerArm_L=(-80, 0, 0), UpperArm_R=(-40, -4, 0), LowerArm_R=(-50, 0, 0), Scythe=(-20, 0, 0)),
+                **{"WingUp.L": (0, 30, 46), "WingUp.R": (0, -30, -46), "WingLow.L": (0, 0, 40), "WingLow.R": (0, 0, -40)})
+    roar = dict(pose(Hips=dict(l=(0, 0.0, 0.24), r=(-8, 0, 0)), Chest=(-28, 0, 0), Head=(-22, 0, 0), Core=dict(s=2.0), UpperArm_L=(-30, -84, 0), LowerArm_L=(-20, -20, 0), UpperArm_R=(-30, 84, 0), LowerArm_R=(-20, 20, 0), Scythe=(-50, -20, 0),
+                     SkirtF=(-10, 0, 0), SkirtB=(10, 0, 0), Skirt_L=(0, -10, 0), Skirt_R=(0, 10, 0)),
+                **{"WingUp.L": (0, -30, -18), "WingUp.R": (0, 30, 18), "WingLow.L": (0, 6, -14), "WingLow.R": (0, -6, 14)})
+    m.clip("Titania_Phase2Roar", {1: rest, 14: curl, 20: curl, 26: roar, 46: dict(roar, Chest=(-31, 0, 0), Core=dict(s=2.2)), 60: rest})
+    fall = dict(pose(Hips=dict(l=(0, 0.05, -0.62), r=(14, 0, 0)), Chest=(46, 0, 8), Neck=(16, 0, 0), Head=(26, 0, 10), Core=dict(s=0.15), UpperArm_L=(-40, 6, 0), LowerArm_L=(-16, 0, 0), UpperArm_R=(-50, 10, 0), LowerArm_R=(-10, 0, 0), Scythe=(34, 0, 20),
+                     SkirtF=(-34, 0, 0), SkirtB=(34, 0, 0), Skirt_L=(0, -36, 0), Skirt_R=(0, 36, 0)),
+                **{"WingUp.L": (20, 46, 20), "WingUp.R": (20, -46, -20), "WingLow.L": (0, 30, 20), "WingLow.R": (0, -30, -20)})
+    m.clip("Titania_Death", {1: rest, 10: dict(roar, Core=dict(s=1.2), Chest=(-20, 0, 12)), 30: fall, 48: fall})
+
+    m.finish(stage=4.2, zoom=1.06, poses=[("Titania_Idle", 1), ("Titania_Idle", 1, -45, 38), ("Titania_Telegraph", 26), ("Titania_VineSweep", 7), ("Titania_SporeBarrage", 12), ("Titania_SporeBarrage", 16), ("Titania_Phase2Roar", 40), ("Titania_Death", 44)])
 
 
-if __name__ == "__main__":
-    main()
+main()

@@ -32,8 +32,10 @@ namespace Miscast.Game
         private float _stateTimer;
         private Vector3 _committedDirection = Vector3.forward;
         private int _attackCycleCounter;
+        private bool _attackIsRanged;
         private int _currentBossPhase = 1;
 
+        private EnemySpriteAnimator _sprite;
         private Renderer _bodyRenderer;
         private Renderer _telegraphCoreRenderer;
         private Renderer _groundDangerRingRenderer;
@@ -103,6 +105,8 @@ namespace Miscast.Game
 
         private void OnDamaged(EnemyHealth h, int dmg, string src)
         {
+            if (_sprite != null && src != EnemyHealth.BurnSource) _sprite.FlashHit();     // burn ticks would strobe
+
             if (_def != null && _def.isTwoPhaseBoss && _currentBossPhase == 1)
             {
                 float ratio = (float)h.CurrentHp / Mathf.Max(1, h.MaxHp);
@@ -135,7 +139,16 @@ namespace Miscast.Game
             UpdatePerception(dt);
             StepState(dt);
             RefreshIndicators();
+            if (_sprite != null) _sprite.Sync(AnimPhase, _stateTimer, _attackIsRanged, _health.IsBurning, _currentBossPhase >= 2, _def.accentColor);
         }
+
+        private EnemyAnimPhase AnimPhase => _state switch
+        {
+            State.Telegraph => EnemyAnimPhase.Telegraph,
+            State.Recover => EnemyAnimPhase.Recover,
+            State.Staggered => EnemyAnimPhase.Staggered,
+            _ => EnemyAnimPhase.Free
+        };
 
         private void UpdatePerception(float dt)
         {
@@ -219,6 +232,7 @@ namespace Miscast.Game
             transform.forward = _committedDirection;
             _state = State.Telegraph;
             _stateTimer = _def.telegraphSeconds;
+            _attackIsRanged = NextAttackIsRanged;     // kept through the recovery, after the counter moves on
             PlaceDangerRing();
         }
 
@@ -341,6 +355,7 @@ namespace Miscast.Game
             {
                 _eventBus?.BossEncounterEnded?.Invoke();
             }
+            if (_sprite != null) _sprite.PlayDeath();
             Destroy(gameObject, 0.05f);
         }
 
@@ -355,6 +370,22 @@ namespace Miscast.Game
             col.size = new Vector3(scale.x, Mathf.Max(1.2f, scale.y), scale.z);
             col.center = new Vector3(0f, col.size.y * 0.5f, 0f);
 
+            float topHeight = scale.y + 0.55f;
+            if (_def != null && _def.spritePrefab != null)
+            {
+                _sprite = Instantiate(_def.spritePrefab, transform).GetComponent<EnemySpriteAnimator>();
+                _sprite.name = "Visual_EnemySprite";
+                topHeight = _sprite.Height;
+            }
+            else
+            {
+                BuildPlaceholderBody(scale, primary, accent);
+            }
+            BuildIndicators(topHeight);
+        }
+
+        private void BuildPlaceholderBody(Vector3 scale, Color primary, Color accent)
+        {
             PrimitiveType prim = (_def != null && (_def.role == EnemyRole.Zoner || _def.role == EnemyRole.BiomeBoss))
                 ? PrimitiveType.Cylinder
                 : PrimitiveType.Cube;
@@ -400,7 +431,10 @@ namespace Miscast.Game
             _telegraphCoreRenderer = core.GetComponent<Renderer>();
             _telegraphCoreRenderer.material = SafeMaterialUtil.CreateRuntimeMaterial(accent);
             core.SetActive(false);
+        }
 
+        private void BuildIndicators(float topHeight)
+        {
             GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.name = "Visual_DangerRing";
             SafeMaterialUtil.RemoveColliderSafe(ring);
@@ -415,7 +449,7 @@ namespace Miscast.Game
                 pip.name = $"Visual_KitsunebiPip_{i + 1}";
                 SafeMaterialUtil.RemoveColliderSafe(pip);
                 pip.transform.SetParent(transform, false);
-                pip.transform.localPosition = new Vector3((i - 1) * 0.30f, scale.y + 0.8f, 0f);
+                pip.transform.localPosition = new Vector3((i - 1) * 0.30f, topHeight + 0.25f, 0f);
                 pip.transform.localScale = Vector3.one * 0.17f;
                 pip.GetComponent<Renderer>().material = SafeMaterialUtil.CreateRuntimeMaterial(new Color(0.92f, 0.42f, 0.10f));
                 pip.SetActive(false);

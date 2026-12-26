@@ -6,7 +6,7 @@ namespace Miscast.Game
     /// Bridges PlayerActor combat/movement state to the rigged 3D Hero_Miscast Animator and Sumi-Ink stance rim shader
     /// without mutating shared costume materials (preserving maroon/navy raglan sweater, skin, hair, and glasses).
     /// </summary>
-    public class HeroVisualAnimatorBridge : MonoBehaviour
+    public class HeroVisualAnimatorBridge : MonoBehaviour, IHeroVisual
     {
         private static readonly int SpeedHash = Animator.StringToHash("Speed");
         private static readonly int IsDashingHash = Animator.StringToHash("IsDashing");
@@ -36,7 +36,9 @@ namespace Miscast.Game
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
         }
 
-        public void TriggerSlashAnimation()
+        public bool DrawsSlash => false;
+
+        public void TriggerSlash(float windup, float recovery, float reach, float arcDegrees)
         {
             CacheComponents();
             if (_animator != null && _animator.runtimeAnimatorController != null)

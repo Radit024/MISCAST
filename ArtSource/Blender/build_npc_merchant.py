@@ -1,499 +1,126 @@
 """
-Procedural Stylized 3D NPC Builder: NPC_Merchant (MISCAST - Sahabat Pemegang Kamera)
-Design spec (docs/GDD.md, docs/features/merchant/design.md):
-  - Sahabat pengambil selfie di kafe -> kelas Pedagang (Item Box) di Ruangan 9 & Kemah Dasar Abyss
-  - Stylized anime proportions (~1.72m tall, matching Hero_Miscast.blend scale!)
-  - Layered dark-olive / warm ochre traveler jacket over charcoal tee, slim dark trousers, laced boots,
-    oversized mystical wooden-and-brass Item Box backpack strapped on back, retro camera hanging on chest strap!
-  - Grounded at Z=0.0, facing -Y, Chiaroscuro 70/25/5 palette
-  - Full Armature + 3 NLA clips: Merchant_Idle, Merchant_WaveTalk, Merchant_SnapPhoto
+NPC_Merchant: the friend who took the cafe selfie, now the travelling Merchant.
+
+GDD and merchant/design.md: holds the camera artefact, carries the Item Box, runs the room 9 shop.
+Modern clothes under Aldris travel gear. The camera hangs in the right hand and has its own bone.
 """
 
-import math
-import bpy
-import bmesh
-from mathutils import Euler, Matrix, Vector
+import os
+import sys
 
-
-def srgb_hex_to_linear(hex_rgb, alpha=1.0):
-    clean = hex_rgb.strip().lstrip("#")
-    r = int(clean[0:2], 16) / 255.0
-    g = int(clean[2:4], 16) / 255.0
-    b = int(clean[4:6], 16) / 255.0
-
-    def ch(x):
-        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-
-    return (ch(r), ch(g), ch(b), alpha)
-
-
-def make_mat(name, hex_rgb, roughness=0.84, metallic=0.0, emission_strength=0.0):
-    mat = bpy.data.materials.new(name=name)
-    lin = srgb_hex_to_linear(hex_rgb, 1.0)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = lin
-        bsdf.inputs["Roughness"].default_value = roughness
-        bsdf.inputs["Metallic"].default_value = metallic
-        if emission_strength > 0.0 and "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = lin
-            bsdf.inputs["Emission Strength"].default_value = emission_strength
-    mat.diffuse_color = lin
-    return mat
-
-
-def add_lofted_tube(bm, rings, cap_start=True, cap_end=True, mat_index=0, seg=14):
-    ring_verts = []
-    for item in rings:
-        center, rx, ry = item[0], item[1], item[2]
-        rot = item[3] if len(item) > 3 and item[3] is not None else Euler((0, 0, 0), "XYZ")
-        rmat = rot.to_matrix()
-        verts = []
-        for i in range(seg):
-            ang = (2.0 * math.pi * i) / seg
-            local = Vector((math.cos(ang) * rx, math.sin(ang) * ry, 0.0))
-            verts.append(bm.verts.new(center + (rmat @ local)))
-        ring_verts.append(verts)
-
-    for r in range(len(ring_verts) - 1):
-        r0, r1 = ring_verts[r], ring_verts[r + 1]
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
-            f.material_index = mat_index
-
-    if cap_start:
-        c0 = sum((v.co for v in ring_verts[0]), Vector()) / seg
-        vc = bm.verts.new(c0)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[0][ni], ring_verts[0][i], vc))
-            f.material_index = mat_index
-
-    if cap_end:
-        c1 = sum((v.co for v in ring_verts[-1]), Vector()) / seg
-        vc = bm.verts.new(c1)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[-1][i], ring_verts[-1][ni], vc))
-            f.material_index = mat_index
-
-
-def add_box(bm, center, size, rot_euler=None, mat_index=0):
-    res = bmesh.ops.create_cube(bm, size=1.0)
-    verts = res["verts"]
-    smat = Matrix.Diagonal((size[0], size[1], size[2], 1.0))
-    rmat = rot_euler.to_matrix().to_4x4() if rot_euler else Matrix.Identity(4)
-    tmat = Matrix.Translation(center)
-    bmesh.ops.transform(bm, matrix=tmat @ rmat @ smat, verts=verts)
-    for f in {f for v in verts for f in v.link_faces}:
-        f.material_index = mat_index
-    return verts
-
-
-def add_uv_orb(bm, center, rx, ry, rz, rot_euler=None, mat_index=0, u_seg=12, v_seg=8):
-    res = bmesh.ops.create_uvsphere(bm, u_segments=u_seg, v_segments=v_seg, radius=1.0)
-    verts = res["verts"]
-    rmat = rot_euler.to_matrix().to_4x4() if rot_euler else Matrix.Identity(4)
-    mat = Matrix.Translation(center) @ rmat @ Matrix.Diagonal((rx, ry, rz, 1.0))
-    bmesh.ops.transform(bm, matrix=mat, verts=verts)
-    for f in {f for v in verts for f in v.link_faces}:
-        f.material_index = mat_index
-
-
-def build_merchant_mesh(mats, collection):
-    # Materials:
-    # 0=jacket_ochre, 1=inner_charcoal, 2=pants_slate, 3=boots_leather, 4=skin, 5=hair_dark,
-    # 6=brass_gold, 7=camera_body, 8=camera_lens, 9=pack_wood
-    bm = bmesh.new()
-
-    # 1. Boots (Z: 0.00 .. 0.19) & Tapered Trousers (Z: 0.18 .. 0.89)
-    for side in (-1.0, 1.0):
-        sx = side * 0.102
-        add_lofted_tube(
-            bm,
-            [
-                (Vector((sx, -0.042, 0.000)), 0.058, 0.120, None),
-                (Vector((sx, -0.040, 0.036)), 0.056, 0.114, None),
-                (Vector((sx, -0.010, 0.105)), 0.050, 0.068, None),
-                (Vector((sx, 0.004, 0.185)), 0.052, 0.056, None),
-            ],
-            mat_index=3,
-            seg=12,
-        )
-        add_lofted_tube(
-            bm,
-            [
-                (Vector((sx, 0.004, 0.175)), 0.056, 0.060, None),
-                (Vector((sx, 0.006, 0.420)), 0.066, 0.070, None),
-                (Vector((sx * 0.96, -0.004, 0.680)), 0.080, 0.086, None),
-                (Vector((sx * 0.84, 0.004, 0.870)), 0.092, 0.098, None),
-            ],
-            mat_index=2,
-            seg=12,
-        )
-
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0.0, 0.004, 0.780)), 0.160, 0.104, None),
-            (Vector((0.0, 0.004, 0.880)), 0.162, 0.108, None),
-        ],
-        mat_index=2,
-        seg=14,
-    )
-
-    # 2. Inner Charcoal Shirt + Layered Warm-Ochre Merchant Traveler Jacket (Z: 0.82 .. 1.40)
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0.0, 0.002, 0.84)), 0.155, 0.102, None),
-            (Vector((0.0, -0.004, 1.12)), 0.168, 0.112, None),
-            (Vector((0.0, -0.002, 1.38)), 0.172, 0.106, None),
-        ],
-        mat_index=1,
-        seg=14,
-    )
-    # Open draped merchant jacket shell (wider over hips & shoulders, cozy scarf collar!)
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0.0, 0.015, 0.78)), 0.186, 0.120, None),
-            (Vector((0.0, 0.012, 1.04)), 0.182, 0.122, None),
-            (Vector((0.0, 0.006, 1.32)), 0.205, 0.126, None),
-            (Vector((0.0, 0.008, 1.42)), 0.165, 0.118, None),
-        ],
-        mat_index=0,
-        seg=14,
-    )
-    # Merchant scarf collar
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0.0, -0.004, 1.36)), 0.118, 0.115, None),
-            (Vector((0.0, -0.008, 1.44)), 0.105, 0.108, None),
-        ],
-        mat_index=1,
-        seg=12,
-    )
-
-    # 3. Arms with Rolled Sleeves & Seamless Hands (Z: 0.82 .. 1.34)
-    for side in (-1.0, 1.0):
-        rot_arm = Euler((0, side * math.radians(-24), 0), "XYZ")
-        add_lofted_tube(
-            bm,
-            [
-                (Vector((side * 0.175, 0.00, 1.33)), 0.072, 0.070, rot_arm),
-                (Vector((side * 0.285, 0.01, 1.12)), 0.058, 0.058, rot_arm),
-                (Vector((side * 0.365, -0.045, 0.90)), 0.050, 0.050, Euler((math.radians(16), side * math.radians(-18), 0), "XYZ")),
-                (Vector((side * 0.378, -0.058, 0.87)), 0.044, 0.044, Euler((math.radians(16), side * math.radians(-18), 0), "XYZ")),
-            ],
-            mat_index=0,
-            seg=12,
-        )
-        # Hand overlapping cuff seamlessly so Subsurf leaves zero wrist gap
-        add_uv_orb(bm, Vector((side * 0.382, -0.062, 0.855)), 0.038, 0.044, 0.056, mat_index=4, u_seg=10, v_seg=8)
-
-    # 4. Neck, Stylized Anime Head & Layered Swept Hair + Brass Goggle-Cap (Z: 1.40 .. 1.76)
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0.0, 0.00, 1.39)), 0.052, 0.052, None),
-            (Vector((0.0, -0.005, 1.49)), 0.048, 0.050, None),
-        ],
-        mat_index=4,
-        seg=10,
-    )
-    add_uv_orb(bm, Vector((0.0, -0.012, 1.60)), 0.112, 0.122, 0.132, mat_index=4, u_seg=14, v_seg=10)
-    # Layered hair dome & tousled side locks
-    add_uv_orb(bm, Vector((0.0, 0.015, 1.64)), 0.128, 0.136, 0.122, mat_index=5, u_seg=14, v_seg=10)
-    for ang_deg in (-65, -32, 0, 32, 65):
-        rad = math.radians(ang_deg)
-        bx = math.sin(rad) * 0.095
-        by = -0.01 - math.cos(rad) * 0.105
-        add_uv_orb(
-            bm,
-            Vector((bx, by, 1.65)),
-            0.036,
-            0.026,
-            0.065,
-            Euler((math.radians(18), 0, -rad), "XYZ"),
-            mat_index=5,
-            u_seg=8,
-            v_seg=6,
-        )
-
-    # Smooth organic body mesh first
-    body_mesh = bpy.data.meshes.new("Merchant_BodyTmp")
-    bm.normal_update()
-    bm.to_mesh(body_mesh)
-    bm.free()
-    for poly in body_mesh.polygons:
-        poly.use_smooth = True
-
-    obj = bpy.data.objects.new("NPC_Merchant", body_mesh)
-    collection.objects.link(obj)
-    for k in ("jacket_ochre", "inner_charcoal", "pants_slate", "boots_leather", "skin", "hair_dark", "brass_gold", "camera_body", "camera_lens", "pack_wood"):
-        obj.data.materials.append(mats[k])
-
-    sub = obj.modifiers.new(name="Subsurf", type="SUBSURF")
-    sub.levels = 1
-    sub.render_levels = 1
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.modifier_apply(modifier="Subsurf")
-
-    # 5. CRISP HARD-SURFACE SIGNATURE GEAR merged after Subsurf:
-    #    - Mystical wooden & brass "Item Box" backpack on back (+Y)
-    #    - Retro Artifact Camera hanging on chest (-Y) with glowing cyan flash lens!
-    bm_h = bmesh.new()
-
-    # Mystical Item Box backpack (+Y = 0.21, Z = 1.15)
-    add_box(bm_h, Vector((0.0, 0.22, 1.15)), (0.34, 0.22, 0.44), Euler((math.radians(-6), 0, 0), "XYZ"), mat_index=9)
-    # Brass corner trim & top latch lid on Item Box
-    add_box(bm_h, Vector((0.0, 0.23, 1.37)), (0.36, 0.24, 0.055), Euler((math.radians(-6), 0, 0), "XYZ"), mat_index=6)
-    add_box(bm_h, Vector((0.0, 0.21, 0.94)), (0.36, 0.24, 0.045), Euler((math.radians(-6), 0, 0), "XYZ"), mat_index=6)
-    add_box(bm_h, Vector((0.0, 0.34, 1.24)), (0.10, 0.03, 0.10), Euler((math.radians(-6), 0, 0), "XYZ"), mat_index=6)
-    # Rolled scroll sticking out of backpack top
-    add_lofted_tube(
-        bm_h,
-        [
-            (Vector((-0.10, 0.22, 1.36)), 0.034, 0.034, Euler((0.1, -0.35, 0), "XYZ")),
-            (Vector((-0.18, 0.24, 1.56)), 0.034, 0.034, Euler((0.1, -0.35, 0), "XYZ")),
-        ],
-        mat_index=6,
-        seg=10,
-    )
-
-    # Retro Artifact Camera hanging at chest (-Y = -0.155, Z = 1.16)
-    cam_c = Vector((0.0, -0.155, 1.16))
-    add_box(bm_h, cam_c, (0.145, 0.070, 0.092), mat_index=7)
-    add_box(bm_h, cam_c + Vector((0.0, 0.0, 0.052)), (0.068, 0.058, 0.026), mat_index=6)  # brass viewfinder prism
-    add_box(bm_h, cam_c + Vector((-0.045, -0.032, 0.032)), (0.032, 0.016, 0.020), mat_index=8)  # glowing flash lamp
-    # Camera lens barrel + glowing cyan glass lens
-    add_lofted_tube(
-        bm_h,
-        [
-            (cam_c + Vector((0.0, -0.035, -0.005)), 0.036, 0.036, Euler((math.radians(90), 0, 0), "XYZ")),
-            (cam_c + Vector((0.0, -0.082, -0.005)), 0.034, 0.034, Euler((math.radians(90), 0, 0), "XYZ")),
-        ],
-        mat_index=7,
-        seg=12,
-    )
-    add_lofted_tube(
-        bm_h,
-        [
-            (cam_c + Vector((0.0, -0.078, -0.005)), 0.026, 0.026, Euler((math.radians(90), 0, 0), "XYZ")),
-            (cam_c + Vector((0.0, -0.088, -0.005)), 0.024, 0.024, Euler((math.radians(90), 0, 0), "XYZ")),
-        ],
-        mat_index=8,
-        seg=12,
-    )
-    # Crisp eyes
-    for side in (-1.0, 1.0):
-        add_box(bm_h, Vector((side * 0.042, -0.128, 1.60)), (0.024, 0.012, 0.026), mat_index=5)
-
-    bm_h.normal_update()
-    bm_merged = bmesh.new()
-    bm_merged.from_mesh(obj.data)
-    tmp_m = bpy.data.meshes.new("Merchant_GearTmp")
-    bm_h.to_mesh(tmp_m)
-    bm_h.free()
-    bm_merged.from_mesh(tmp_m)
-    bpy.data.meshes.remove(tmp_m)
-    bm_merged.normal_update()
-    bm_merged.to_mesh(obj.data)
-    bm_merged.free()
-    return obj
-
-
-def build_armature_and_skin(mesh_obj, collection):
-    arm_data = bpy.data.armatures.new("MerchantRig_Data")
-    arm_obj = bpy.data.objects.new("NPC_Merchant_Rig", arm_data)
-    collection.objects.link(arm_obj)
-    bpy.context.view_layer.objects.active = arm_obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    eb = arm_data.edit_bones
-
-    def add_bone(name, head, tail, parent=None, connect=False):
-        b = eb.new(name)
-        b.head = Vector(head)
-        b.tail = Vector(tail)
-        if parent:
-            b.parent = eb[parent]
-            b.use_connect = connect
-        return b
-
-    add_bone("Root", (0, 0, 0), (0, 0, 0.20))
-    add_bone("Hips", (0, 0.004, 0.85), (0, 0.002, 0.98), "Root")
-    add_bone("Spine", (0, 0.002, 0.98), (0, -0.004, 1.18), "Hips", True)
-    add_bone("Chest", (0, -0.004, 1.18), (0, 0.0, 1.40), "Spine", True)
-    add_bone("Head", (0, 0.0, 1.40), (0, 0.0, 1.74), "Chest", True)
-    add_bone("Camera", (0, -0.155, 1.16), (0, -0.25, 1.16), "Chest")
-
-    for tag, s in (("L", 1.0), ("R", -1.0)):
-        add_bone(f"UpperArm.{tag}", (s * 0.19, 0.0, 1.32), (s * 0.29, 0.01, 1.12), "Chest")
-        add_bone(f"LowerArm.{tag}", (s * 0.29, 0.01, 1.12), (s * 0.38, -0.06, 0.86), f"UpperArm.{tag}", True)
-        add_bone(f"UpperLeg.{tag}", (s * 0.102, 0.004, 0.85), (s * 0.102, 0.004, 0.48), "Hips")
-        add_bone(f"LowerLeg.{tag}", (s * 0.102, 0.004, 0.48), (s * 0.102, 0.004, 0.02), f"UpperLeg.{tag}", True)
-
-    bpy.ops.object.mode_set(mode="OBJECT")
-
-    mesh_obj.parent = arm_obj
-    mod = mesh_obj.modifiers.new(name="Armature", type="ARMATURE")
-    mod.object = arm_obj
-
-    deform_bones = [b.name for b in arm_obj.data.bones if b.name != "Root"]
-    vgroups = {bn: mesh_obj.vertex_groups.new(name=bn) for bn in deform_bones}
-
-    def seg_dist(p, a, b):
-        ab = b - a
-        t = max(0.0, min(1.0, (p - a).dot(ab) / max(1e-6, ab.length_squared)))
-        return (p - (a + ab * t)).length
-
-    bones = arm_obj.data.bones
-    for v in mesh_obj.data.vertices:
-        co = v.co
-        if co.y <= -0.115 and abs(co.x) <= 0.10 and 1.06 <= co.z <= 1.25:
-            vgroups["Camera"].add([v.index], 1.0, "REPLACE")
-            continue
-        if co.y >= 0.11 and 0.90 <= co.z <= 1.60 and abs(co.x) <= 0.24:
-            vgroups["Chest"].add([v.index], 1.0, "REPLACE")
-            continue
-        if co.z >= 1.48 and abs(co.x) <= 0.16 and co.y <= 0.16:
-            vgroups["Head"].add([v.index], 1.0, "REPLACE")
-            continue
-        weights = []
-        for bn in deform_bones:
-            if bn in ("Camera", "Head"):
-                continue
-            b = bones[bn]
-            d = seg_dist(co, b.head_local, b.tail_local)
-            w = 1.0 / ((d + 0.04) ** 3.2)
-            weights.append((w, bn))
-        weights.sort(reverse=True)
-        top = weights[:2]
-        tot = sum(w for w, _ in top)
-        for w, bn in top:
-            vgroups[bn].add([v.index], w / tot, "REPLACE")
-
-    return arm_obj
-
-
-def set_pose(arm_obj, bname, rot_deg=(0, 0, 0), loc=(0, 0, 0)):
-    pb = arm_obj.pose.bones[bname]
-    pb.rotation_mode = "XYZ"
-    pb.rotation_euler = Euler([math.radians(d) for d in rot_deg], "XYZ")
-    pb.location = Vector(loc)
-
-
-def reset_pose(arm_obj):
-    for pb in arm_obj.pose.bones:
-        pb.rotation_mode = "XYZ"
-        pb.location = Vector((0, 0, 0))
-        pb.rotation_euler = Euler((0, 0, 0), "XYZ")
-
-
-def key_all(arm_obj, frame):
-    for pb in arm_obj.pose.bones:
-        pb.keyframe_insert(data_path="location", frame=frame)
-        pb.keyframe_insert(data_path="rotation_euler", frame=frame)
-
-
-def build_animations(arm_obj):
-    arm_obj.animation_data_create()
-
-    def create_clip(name, fn):
-        act = bpy.data.actions.new(name=name)
-        act.use_fake_user = True
-        arm_obj.animation_data.action = act
-        reset_pose(arm_obj)
-        fn()
-        track = arm_obj.animation_data.nla_tracks.new()
-        track.name = name
-        end_f = int(max(act.frame_range[1], 2))
-        strip = track.strips.new(name, 1, act)
-        strip.action_frame_start = 1
-        strip.action_frame_end = end_f
-        track.mute = True
-
-    def anim_idle():
-        for f, bob, sway in ((1, 0.0, -3), (21, -0.015, 3), (41, 0.0, -3)):
-            reset_pose(arm_obj)
-            set_pose(arm_obj, "Hips", loc=(0, 0, bob))
-            set_pose(arm_obj, "Chest", rot_deg=(2, 0, sway))
-            set_pose(arm_obj, "Head", rot_deg=(-2, 0, -sway))
-            set_pose(arm_obj, "UpperArm.R", rot_deg=(8, -10, 0))
-            set_pose(arm_obj, "LowerArm.R", rot_deg=(28, 0, 0))
-            set_pose(arm_obj, "UpperArm.L", rot_deg=(6, 10, 0))
-            set_pose(arm_obj, "LowerArm.L", rot_deg=(22, 0, 0))
-            key_all(arm_obj, f)
-
-    def anim_wave_talk():
-        for f, wave in ((1, -18), (9, 14), (17, -18), (25, 14), (33, -18)):
-            reset_pose(arm_obj)
-            set_pose(arm_obj, "Chest", rot_deg=(4, 0, -8))
-            set_pose(arm_obj, "Head", rot_deg=(-4, 0, 10))
-            set_pose(arm_obj, "UpperArm.R", rot_deg=(-72, -32, 0))
-            set_pose(arm_obj, "LowerArm.R", rot_deg=(42, 0, wave))
-            key_all(arm_obj, f)
-
-    def anim_snap_photo():
-        # Raises retro artifact camera to face with both arms reaching forward to hold it!
-        reset_pose(arm_obj)
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose(arm_obj, "Chest", rot_deg=(6, 0, 0))
-        set_pose(arm_obj, "Head", rot_deg=(8, 0, 0))
-        set_pose(arm_obj, "Camera", loc=(0, -0.08, 0.36))
-        set_pose(arm_obj, "UpperArm.L", rot_deg=(58, 18, -22))
-        set_pose(arm_obj, "LowerArm.L", rot_deg=(54, 0, -28))
-        set_pose(arm_obj, "UpperArm.R", rot_deg=(58, -18, 22))
-        set_pose(arm_obj, "LowerArm.R", rot_deg=(54, 0, 28))
-        key_all(arm_obj, 10)
-        key_all(arm_obj, 18)
-
-        reset_pose(arm_obj)
-        key_all(arm_obj, 28)
-
-    create_clip("Merchant_Idle", anim_idle)
-    create_clip("Merchant_WaveTalk", anim_wave_talk)
-    create_clip("Merchant_SnapPhoto", anim_snap_photo)
-
-    reset_pose(arm_obj)
-    arm_obj.animation_data.action = None
-    for t in arm_obj.animation_data.nla_tracks:
-        t.mute = False
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from miscast_model_kit import *  # noqa: E402,F403
 
 
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.render.fps = 30
-    scene.unit_settings.system = "METRIC"
-    scene.unit_settings.scale_length = 1.0
+    m = Model("NPC_Merchant")
+    M = m.material
+    M("jacket", "Mat_Merchant_OliveJacket", "#4A4B33")
+    M("shirt", "Mat_Merchant_CreamShirt", "#B9AB8E")
+    M("scarf", "Mat_Merchant_OchreScarf", "#A8742C")
+    M("skin", "Mat_Merchant_Skin", "#C48F6C")
+    M("hair", "Mat_Merchant_ChestnutHair", "#3E2820")
+    M("sclera", "Mat_Merchant_EyeSclera", "#E4E8EC")
+    M("ink", "Mat_Merchant_InkLine", "#17171B")
+    M("trousers", "Mat_Merchant_Trousers", "#2C2D33")
+    M("leather", "Mat_Merchant_Leather", "#5A3B27")
+    M("sole", "Mat_Merchant_BootSole", "#1D1916")
+    M("wood", "Mat_Merchant_ItemBoxWood", "#6A4A30")
+    M("brass", "Mat_Merchant_Brass", "#B98A3A", metallic=0.5, rough=0.4)
+    M("camera", "Mat_Merchant_CameraBody", "#1E2127")
+    M("silver", "Mat_Merchant_CameraSilver", "#AEB4B8", metallic=0.5, rough=0.35)
+    M("glow", "Mat_Merchant_ArtifactGlow", "#59E3EE", glow=4)
+    M("navy", "Mat_Merchant_NavyBedroll", "#26364F")
+    b = humanoid_bones()
+    b["Camera.R"] = b.pop("Sword.R")
+    b["Pack"] = ((0, 0.14, 1.02), (0, 0.18, 1.44), "Chest")
+    m.heroic = True
+    m.rig(b)
 
-    col = bpy.data.collections.new("MISCAST_NPC_Merchant")
-    scene.collection.children.link(col)
+    torso = tube([(0, 0.010, 0.86), (0, 0.010, 0.97), (0, 0.004, 1.12), (0, -0.002, 1.27), (0, 0.004, 1.38), (0, 0.012, 1.455)],
+                 [(0.206, 0.156), (0.186, 0.138), (0.166, 0.120), (0.184, 0.128), (0.164, 0.108), (0.080, 0.078)], seg=20, round_caps=False)
+    arm = tube([(0.115, 0.006, 1.418), (0.186, 0.004, 1.392), (0.272, 0.008, 1.290), (0.350, 0.012, 1.192), (0.424, 0.0, 1.096), (0.474, -0.010, 1.034)],
+               [(0.058, 0.066), (0.072, 0.076), (0.066, 0.070), (0.062, 0.066), (0.064, 0.067), (0.056, 0.058)])
+    folds = join([tube([(0.315, -0.050, 1.225), (0.372, -0.054, 1.190), (0.402, -0.010, 1.172)], [0.004, 0.013, 0.004], seg=6),
+                  tube([(0.325, -0.038, 1.165), (0.385, -0.058, 1.150), (0.425, -0.012, 1.130)], [0.004, 0.012, 0.004], seg=6)])
+    jk = fuse(torso + (arm + folds).both(), 0.0105, 4, 5600)
+    edge_x = (lambda z: 0.030 + 0.085 * max(0, (z - 1.12) / 0.33))
+    pt, nr = V((0.030, 0, 1.12)), V((0.33, 0, -0.085)).normalized()
+    front = (lambda c: c.y < -0.03 and abs(c.x) < 0.16)
+    for s in (1, -1):
+        jk = cut(jk, (s * pt.x, 0, pt.z), (s * nr.x, 0, nr.z), lambda c, s=s: front(c) and c.z > 1.09 and c.x * s > 0)
+        jk = cut(jk, (s * 0.030, 0, 1), (1, 0, 0), lambda c, s=s: front(c) and c.z < 1.15 and c.x * s > 0)
+    m.add(jk, lambda c, n: "shirt" if front(c) and abs(c.x) < edge_x(c.z) else "jacket",
+          ["Hips", "Spine", "Chest", "UpperArm.L", "LowerArm.L", "UpperArm.R", "LowerArm.R"])
+    sf = Surface(jk)
+    for s in (1, -1):
+        m.add(sf.line([(s * 0.034, -2, 0.875), (s * 0.034, -2, 1.12), (s * 0.075, -2, 1.27), (s * 0.108, -2, 1.40)], [0.010, 0.011, 0.019, 0.022], lift=0.002, sub=5, seg=6), "jacket", ["Hips", "Spine", "Chest"], tint=lambda c, n: (0.72, 0.72, 0.72))
+        p, n = sf.hit((s * 0.108, -2, 0.985), (0, 1, 0))
+        m.add(box(p + n * 0.006, (0.088, 0.026, 0.090), (0, 0, s * 34), 0.009), "jacket", ["Hips", "Spine"])
+        m.add(box(p + n * 0.014 + V((0, 0, 0.034)), (0.094, 0.026, 0.034), (0, 0, s * 34), 0.008), "jacket", ["Hips", "Spine"], tint=lambda c, n: (0.78, 0.78, 0.78))
+        m.add(sf.line([(s * 0.128, -2, 1.42), (s * 0.128, -2, 1.28), (s * 0.150, -2, 1.12)], [0.015, 0.015, 0.012], lift=0.006, sub=5, seg=6, flat=0.9), "leather", "Chest")
+    m.mirror_add(tube([(0.448, -0.006, 1.070), (0.486, -0.014, 1.020)], [(0.064, 0.067), (0.060, 0.063)], seg=16, sub=2, round_caps=False), "jacket", "LowerArm.L", tint=lambda c, n: (0.70, 0.70, 0.70))
+    m.mirror_add(tube([(0.470, -0.011, 1.040), (0.500, -0.017, 1.000)], [(0.043, 0.045), (0.034, 0.037)], seg=14, sub=2), "shirt", "LowerArm.L")
+    m.mirror_add(fist_left(0.96), "skin", "Hand.L")
+    add_legs(m, "trousers")
+    add_boots(m, "leather", "sole", "brass")
+    add_face(m, "skin", "ink", "sclera", 0.94, stern=0.0)
+    add_hair(m, "hair", seed=23, sweep=-0.5, length=0.9, spike=1.9, fringe=38)
 
-    mats = {
-        "jacket_ochre": make_mat("Mat_Merchant_JacketOchre", "#8A5E30", roughness=0.84),
-        "inner_charcoal": make_mat("Mat_Merchant_InnerCharcoal", "#1D2028", roughness=0.88),
-        "pants_slate": make_mat("Mat_Merchant_PantsSlate", "#293240", roughness=0.88),
-        "boots_leather": make_mat("Mat_Merchant_Boots", "#382920", roughness=0.76),
-        "skin": make_mat("Mat_Merchant_Skin", "#CE9B7A", roughness=0.78),
-        "hair_dark": make_mat("Mat_Merchant_Hair", "#181A20", roughness=0.82),
-        "brass_gold": make_mat("Mat_Merchant_BrassGold", "#C99A3B", roughness=0.38, metallic=0.68),
-        "camera_body": make_mat("Mat_Merchant_CameraBody", "#1C2026", roughness=0.42, metallic=0.32),
-        "camera_lens": make_mat("Mat_Merchant_CameraFlash", "#66E3F0", roughness=0.18, emission_strength=2.6),
-        "pack_wood": make_mat("Mat_Merchant_ItemBoxWood", "#4E3424", roughness=0.82),
-    }
+    # Scarf: two loose loops and a tail blown to the side.
+    for k, (z, r, w) in enumerate(((1.452, 0.098, 0.034), (1.418, 0.116, 0.036))):
+        loop = [(r * math.sin(a), 0.004 - (r * 0.96) * math.cos(a), z - 0.024 * math.cos(a) + 0.010 * math.sin(2 * a + k)) for a in [i * math.pi / 6 for i in range(12)]]
+        m.add(tube(loop, (0.026, w), seg=9, sub=2, closed=True), "scarf", ["Chest", "Neck"])
+    m.add(blade([(0.060, -0.125, 1.420), (0.090, -0.165, 1.330), (0.098, -0.160, 1.200), (0.120, -0.165, 1.085)], [0.028, 0.044, 0.050, 0.046], normal=(0, -1, 0), thick=0.018, cup=-0.2, wave=1.0), "scarf", "Chest")
 
-    mesh_obj = build_merchant_mesh(mats, col)
-    arm_obj = build_armature_and_skin(mesh_obj, col)
-    build_animations(arm_obj)
-    print("BUILD_NPC_MERCHANT_OK")
+    # Item Box: a brass-bound chest pack with a lit seal, bedroll above and trinkets on the sides.
+    m.add(box((0, 0.265, 1.205), (0.340, 0.200, 0.400), bevel=0.018), "wood", "Pack")
+    m.add(tube([(-0.166, 0.265, 1.400), (0.166, 0.265, 1.400)], [(0.100, 0.062), (0.100, 0.062)], seg=18, sub=2), "wood", "Pack", tint=lambda c, n: (0.85, 0.82, 0.8))
+    for z in (1.045, 1.375):
+        m.add(box((0, 0.265, z), (0.352, 0.212, 0.026), bevel=0.006), "brass", "Pack")
+    for x in (-0.158, 0.158):
+        for y in (0.176, 0.354):
+            m.add(box((x, y, 1.205), (0.032, 0.032, 0.404), bevel=0.007), "brass", "Pack")
+    m.add(tube([(0.052 * math.cos(a), 0.368, 1.215 + 0.052 * math.sin(a)) for a in [i * math.pi / 5 for i in range(10)]], 0.0085, seg=7, sub=2, closed=True), "brass", "Pack", ao=0.2)
+    m.add(ball((0, 0.366, 1.215), (0.036, 0.010, 0.036), seg=12, rings=6), "glow", "Pack", ao=0)
+    for a in range(4):
+        d = rot_deg(0, 45 + a * 90, 0) @ V((0, 0, 1))
+        m.add(tube([tuple(V((0, 0.367, 1.215)) + d * 0.060), tuple(V((0, 0.367, 1.215)) + d * 0.098)], [0.005, 0.0012], seg=6, sub=1), "glow", "Pack", ao=0)
+    m.add(tube([(-0.235, 0.255, 1.530), (0.235, 0.255, 1.530)], 0.066, seg=16, sub=2), "navy", "Pack")
+    for x in (-0.13, 0.13):
+        m.add(tube([(x, 0.255 + 0.071 * math.cos(a), 1.530 + 0.071 * math.sin(a)) for a in [i * math.pi / 5 for i in range(10)]], (0.013, 0.006), seg=6, sub=2, closed=True, up=(1, 0, 0)), "leather", "Pack")
+    scroll = tube([(-0.205, 0.285, 1.10), (-0.205, 0.285, 1.345)], 0.030, seg=12, sub=2)
+    m.add(scroll, "shirt", "Pack")
+    m.add(tube([(-0.205, 0.285, 1.205), (-0.205, 0.285, 1.235)], 0.034, seg=12, sub=1), "scarf", "Pack")
+    m.add(tube([(0.200, 0.250, 1.33), (0.225, 0.250, 1.30), (0.225, 0.250, 1.245)], 0.005, seg=6), "brass", "Pack")
+    m.add(lathe([(0.018, 0.0), (0.040, 0.012), (0.036, 0.075), (0.016, 0.092)], (0.225, 0.250, 1.145), 12), "brass", "Pack")
+    m.add(ball((0.225, 0.250, 1.186), (0.0405, 0.0405, 0.024), seg=12, rings=6), "glow", "Pack", ao=0)
+
+    # Camera artefact: lens faces the holder when the arm is raised for a selfie.
+    c = V(GRIP_R) + V((0, -0.012, -0.012))
+    m.add(box(c + V((0, -0.030, 0)), (0.070, 0.170, 0.098), bevel=0.012), "camera", "Camera.R", ao=0.3)
+    m.add(box(c + V((0, -0.030, 0.053)), (0.066, 0.166, 0.026), bevel=0.008), "silver", "Camera.R", ao=0.2)
+    m.add(box(c + V((0, -0.040, 0.076)), (0.050, 0.056, 0.030), bevel=0.008), "silver", "Camera.R", ao=0.2)
+    lens = tube([(0, 0, 0), (0.052, 0, 0)], [0.041, 0.038], seg=18, sub=1, round_caps=False)
+    m.add(lens.moved(c + V((0.030, -0.046, -0.004))), "silver", "Camera.R", ao=0.2)
+    m.add(tube([(0.045, 0, 0), (0.058, 0, 0)], [0.031, 0.031], seg=16, sub=1, round_caps=False).moved(c + V((0.030, -0.046, -0.004))), "ink", "Camera.R", ao=0)
+    m.add(ball(c + V((0.088, -0.046, -0.004)), (0.007, 0.021, 0.021), seg=12, rings=6), "glow", "Camera.R", ao=0)
+    m.add(tube([tuple(c + V((0, 0.052, 0.030))), tuple(c + V((0.02, 0.085, -0.080))), tuple(c + V((0.01, 0.020, -0.170))), tuple(c + V((0, -0.070, -0.120))), tuple(c + V((0, -0.115, 0.010)))], (0.006, 0.010), seg=6), "leather", "Camera.R")
+    m.build()
+
+    def pose(**k):
+        return {a.replace("_", "."): v for a, v in k.items()}
+    st = pose(Hips=dict(l=(0.012, 0, -0.012), r=(0, 0, 6)), Spine=(3, 0, 0), Chest=(3, 0, -4), Head=(-2, 5, -4),
+              UpperArm_L=(6, 23, 0), LowerArm_L=(-34, 0, -28), UpperArm_R=(-14, -20, 0), LowerArm_R=(-74, 0, 20), Camera_R=(30, 0, 0),
+              UpperLeg_L=(-6, -3, 0), LowerLeg_L=(10, 0, 0), UpperLeg_R=(4, 5, 0), LowerLeg_R=(4, 0, 0), Foot_R=(-8, 0, 0), Foot_L=(-4, 0, 0))
+    m.clip("Merchant_Idle", {1: st, 24: dict(st, Chest=(6, 0, -4), Head=(-5, 5, -2), UpperArm_L=(4, 19, 0)), 48: st})
+    w1 = dict(st, **pose(UpperArm_L=(-26, -82, 0), LowerArm_L=(-10, -58, 0), Hand_L=(0, -10, 0), Head=(-4, -6, 6), Chest=(1, -3, 4)))
+    w2 = dict(w1, **pose(LowerArm_L=(-10, -96, 0), Hand_L=(0, -26, 0)))
+    m.clip("Merchant_WaveTalk", {1: st, 9: w1, 15: w2, 21: w1, 27: w2, 33: w1, 45: st})
+    snap = dict(st, **pose(Hips=dict(l=(0.02, 0, -0.03), r=(0, 0, -14)), Chest=(-5, 6, -10), Head=(-10, 12, -4), UpperArm_R=(-84, 18, -18), LowerArm_R=(-22, 0, 8), Hand_R=(0, 0, -20), Camera_R=(96, 0, -52),
+                           UpperArm_L=(-32, -44, 0), LowerArm_L=(-52, -72, 0)))
+    m.clip("Merchant_SnapPhoto", {1: st, 12: snap, 24: snap, 27: dict(snap, Head=(-13, 14, -4)), 34: snap, 46: st})
+    m.finish(stage=2.35, poses=[("Merchant_Idle", 1), ("Merchant_Idle", 1, -45, 38), ("Merchant_WaveTalk", 15), ("Merchant_SnapPhoto", 20)])
 
 
-if __name__ == "__main__":
-    main()
+main()

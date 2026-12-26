@@ -18,6 +18,7 @@ namespace Miscast.Game.Tests
         [TearDown]
         public void TearDown()
         {
+            Time.captureDeltaTime = 0f;
             foreach (CombatProjectile proj in Object.FindObjectsByType<CombatProjectile>())
             {
                 if (proj != null) Object.Destroy(proj.gameObject);
@@ -282,6 +283,137 @@ namespace Miscast.Game.Tests
             Assert.IsFalse(ring.gameObject.activeSelf);
             Assert.AreEqual(standInsideRing, _player.CurrentHp < _player.MaxHp);
         }
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator HeroSprite_SlashContactFrameAndSmear_AppearWhenDamageLands()
+        {
+            yield return BuildTestRig();
+            HeroSpriteAnimator sprite = GiveHeroSprite();
+            Time.captureDeltaTime = 1f / 60f;            // fixed steps, so the frame check cannot drift
+            EnemyHealth dummy = SpawnDummy(new Vector3(0f, 0f, 1.5f), 500);
+            _player.transform.position = Vector3.zero;
+            yield return null;
+
+            _player.Input.SetAimOverride(Vector3.forward);
+            _player.Input.InjectAttack();
+            int hpBefore = dummy.CurrentHp;
+            float timeout = 1f;
+            while (dummy.CurrentHp == hpBefore && timeout > 0f)
+            {
+                Assert.IsFalse(sprite.SmearVisible, "The slash must not show before the hit lands.");
+                timeout -= Time.deltaTime;
+                yield return null;
+            }
+
+            Assert.Less(dummy.CurrentHp, hpBefore);
+            Assert.AreEqual("Slash", sprite.CurrentClipName);
+            Assert.That(sprite.CurrentFrame, Is.InRange(5, 7));
+            yield return null;                           // the smear is drawn in LateUpdate of the hit frame
+            Assert.IsTrue(sprite.SmearVisible);
+
+            yield return WaitUntilOrTimeout(() => sprite.CurrentClipName == "Idle", 2f);
+            Assert.AreEqual("Idle", sprite.CurrentClipName);
+        }
+
+        [UnityTest]
+        public IEnumerator HeroSprite_RunsAndDashesInMoveDirection()
+        {
+            yield return BuildTestRig();
+            HeroSpriteAnimator sprite = GiveHeroSprite();
+            _player.transform.position = Vector3.zero;
+            yield return null;
+
+            _player.Input.SetMoveOverride(Vector2.right);
+            yield return WaitUntilOrTimeout(() => sprite.CurrentClipName == "Run", 1f);
+            yield return null;
+            Assert.AreEqual("Run", sprite.CurrentClipName);
+            Assert.AreEqual(6, sprite.CurrentDirection, "Moving right on screen uses the east row.");
+
+            _player.Input.InjectDash();
+            yield return WaitUntilOrTimeout(() => _player.IsDashing, 0.5f);
+            Assert.AreEqual("Dash", sprite.CurrentClipName);
+        }
+
+        private EnemyHealth SpawnDummy(Vector3 position, int hp)
+        {
+            var def = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            def.enemyId = def.displayName = "dummy";
+            def.role = EnemyRole.Swarm;
+            def.maxHp = hp;
+            GameObject go = Track(GameObject.CreatePrimitive(PrimitiveType.Capsule));
+            go.transform.position = position;
+            EnemyHealth health = go.AddComponent<EnemyHealth>();
+            health.InitializeFromDefinition(def, 10.5f);
+            return health;
+        }
+
+        [UnityTest]
+        public IEnumerator EnemySprite_ContactFrameMatchesDamage_AndCorpseCleansUp(
+            [Values("Enemy_Rootcrawler", "Enemy_BlightedSentinel")] string id)
+        {
+            yield return BuildTestRig();
+            Time.captureDeltaTime = 1f / 60f;
+            var def = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDefinitionSO>($"Assets/_Game/Data/Enemies/{id}.asset");
+            _player.transform.position = Vector3.zero;
+            EnemyBrain enemy = _director.SpawnEnemyInstance(def, new Vector3(0f, 0f, 4f), 0.3f);
+            var sprite = enemy.GetComponentInChildren<EnemySpriteAnimator>();
+            Assert.IsNotNull(sprite);
+
+            yield return WaitUntilOrTimeout(() => sprite.CurrentClipName == "Move", 2f);
+            Assert.AreEqual("Move", sprite.CurrentClipName);
+            yield return WaitUntilOrTimeout(() => sprite.CurrentClipName == "Telegraph", 4f);
+            Assert.AreEqual("Telegraph", sprite.CurrentClipName);
+
+            yield return WaitUntilOrTimeout(() => _player.CurrentHp < _player.MaxHp, 2f);
+            Assert.Less(_player.CurrentHp, _player.MaxHp);
+            Assert.AreEqual("Attack", sprite.CurrentClipName);
+            Assert.That(sprite.CurrentFrame, Is.InRange(sprite.ContactFrame, sprite.ContactFrame + 1));
+
+            enemy.Health.ApplyDamage(9999, "Test", Vector3.zero, 0f, ignoreFrontShield: true);
+            Assert.IsTrue(sprite.IsDying);
+            yield return WaitUntilOrTimeout(() => enemy == null, 1f);
+            Assert.IsTrue(sprite != null, "The fall must outlive the enemy object.");
+            Assert.AreEqual("Death", sprite.CurrentClipName);
+            yield return WaitUntilOrTimeout(() => sprite == null, 3f);
+            Assert.IsTrue(sprite == null, "The corpse must remove itself.");
+        }
+
+        [UnityTest]
+        public IEnumerator BossSprite_AlternatesBlowAndVolley_OnTheirContactFrames(
+            [Values("MidBoss_ElderSentinel", "Boss_Titania")] string id)
+        {
+            yield return BuildTestRig();
+            Time.captureDeltaTime = 1f / 60f;
+            var def = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemyDefinitionSO>($"Assets/_Game/Data/Enemies/{id}.asset");
+            _player.transform.position = Vector3.zero;
+            EnemyBrain boss = _director.SpawnEnemyInstance(def, new Vector3(0f, 0f, 3f), 0.3f);
+            var sprite = boss.GetComponentInChildren<EnemySpriteAnimator>();
+            Assert.IsNotNull(sprite);
+
+            yield return WaitUntilOrTimeout(() => sprite.CurrentClipName == "Telegraph", 3f);
+            yield return WaitUntilOrTimeout(() => _player.CurrentHp < _player.MaxHp, 2f);
+            Assert.Less(_player.CurrentHp, _player.MaxHp);
+            Assert.AreEqual("Attack", sprite.CurrentClipName);
+            Assert.That(sprite.CurrentFrame, Is.InRange(sprite.ContactFrame, sprite.ContactFrame + 1));
+
+            yield return WaitUntilOrTimeout(() => sprite.CurrentClipName == "Telegraph2", 3f);
+            Assert.AreEqual("Telegraph2", sprite.CurrentClipName);
+            yield return WaitUntilOrTimeout(() => Object.FindAnyObjectByType<CombatProjectile>() != null, 2f);
+            Assert.AreEqual("Attack2", sprite.CurrentClipName);
+            Assert.That(sprite.CurrentFrame, Is.InRange(sprite.ContactFrame, sprite.ContactFrame + 1));
+        }
+
+        private HeroSpriteAnimator GiveHeroSprite()
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Hero_Miscast_Sprite.prefab");
+            Assert.IsNotNull(prefab);
+            GameObject go = Object.Instantiate(prefab, _player.transform);
+            go.name = "Visual_HeroSprite";
+            _player.EnsureVisualsBuilt(null);
+            return go.GetComponent<HeroSpriteAnimator>();
+        }
+#endif
 
         [UnityTest]
         public IEnumerator Pillar_StopsPlayerDashAndProjectile()

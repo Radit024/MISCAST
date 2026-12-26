@@ -150,6 +150,57 @@ namespace Miscast.Game.Tests
             }
         }
 
+        [TestCase(-1f, -1f, 0)]
+        [TestCase(-1f, 0f, 1)]
+        [TestCase(-1f, 1f, 2)]
+        [TestCase(0f, 1f, 3)]
+        [TestCase(1f, 1f, 4)]
+        [TestCase(1f, 0f, 5)]
+        [TestCase(1f, -1f, 6)]
+        [TestCase(0f, -1f, 7)]
+        public void HeroSprite_FacingPicksSheetRow_ForIsometricCamera(float x, float z, int row)
+        {
+            Assert.AreEqual(row, HeroSpriteAnimator.DirectionFor(new Vector3(x, 0f, z), 45f));
+        }
+
+        [Test]
+        public void HeroSprite_SheetsKeepFullResolution_AndSceneUsesSpriteHero()
+        {
+            foreach ((string clip, int columns) in new[] { ("Idle", 18), ("Run", 20), ("Slash", 18), ("Dash", 12) })
+            {
+                var sheet = AssetDatabase.LoadAssetAtPath<Texture2D>($"{M2AssetAndSceneBuilder.HeroSpritesPath}/Hero_Miscast_{clip}.png");
+                Assert.IsNotNull(sheet, clip);
+                Assert.AreEqual(columns * 320, sheet.width, clip);
+                Assert.AreEqual(8 * 320, sheet.height, clip);
+            }
+
+            Assert.IsTrue(Shader.Find("MISCAST/URP/SpriteBillboard").isSupported);
+            string scene = File.ReadAllText(M2AssetAndSceneBuilder.SceneAssetPath);
+            StringAssert.Contains(AssetDatabase.AssetPathToGUID(M2AssetAndSceneBuilder.HeroSpritePrefabPath), scene);
+            StringAssert.DoesNotContain(AssetDatabase.AssetPathToGUID(M2AssetAndSceneBuilder.HeroPrefabPath), scene);
+        }
+
+        [TestCase("Enemy_Rootcrawler", 240)]
+        [TestCase("Enemy_SporeSpitter", 256)]
+        [TestCase("Enemy_BlightedSentinel", 400)]
+        [TestCase("MidBoss_ElderSentinel", 384, true)]
+        [TestCase("Boss_Titania", 384, true)]
+        public void EnemySprite_DefinitionUsesFullResolutionSheets(string id, int cell, bool hasVolley = false)
+        {
+            var def = AssetDatabase.LoadAssetAtPath<EnemyDefinitionSO>($"{M2AssetAndSceneBuilder.EnemiesPath}/{id}.asset");
+            Assert.IsNotNull(def.spritePrefab);
+            var clips = new SerializedObject(def.spritePrefab.GetComponent<EnemySpriteAnimator>());
+            var names = new List<string> { "idle", "move", "death", "strike.telegraph", "strike.attack" };
+            if (hasVolley) names.AddRange(new[] { "rangedStrike.telegraph", "rangedStrike.attack" });
+            foreach (string clip in names)
+            {
+                var sheet = (Texture2D)clips.FindProperty(clip + ".sheet").objectReferenceValue;
+                Assert.IsNotNull(sheet, clip);
+                Assert.AreEqual(clips.FindProperty(clip + ".columns").intValue * cell, sheet.width, clip);
+                Assert.AreEqual(8 * cell, sheet.height, clip);
+            }
+        }
+
         [Test]
         public void Hero3DAndSpriteBaker_GeneratesTransparentSliced8DirSheets()
         {

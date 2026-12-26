@@ -1,345 +1,216 @@
 """
-Procedural Stylized 3D Landmark & Obstacle Kit: Prop_Biome1_GatesAndShrine (MISCAST Biome 1)
-Contains 4 clean, grounded (Z=0.0) modular prop objects for Withered Fairy Forest arenas:
-  1. Prop_ForestGate      (Arched mossy elven stone doorway entwined with withered roots + cyan reward rune keystone)
-  2. Prop_SpiritShrine    (Japanese-inspired stone spirit altar wrapped in shimenawa rope + white shide paper talismans + glowing seal)
-  3. Prop_ArenaPillar_A   (Cracked tall elven marble ruin pillar wrapped in dark roots for combat cover)
-  4. Prop_ArenaPillar_B   (Gnarled ancient withered root-stump obstacle with glowing moss)
+Prop_Biome1_GatesAndShrine: arena kit for the Withered Fairy Forest. Each object pivots at its base.
+
+  Prop_ForestGate      elven stone arch choked by roots; the keystone shows the reward (front -Y)
+  Prop_SpiritShrine    Japanese spirit altar for the contracts, bound with shimenawa and shide
+  Prop_ArenaPillar_A   broken marble column, 1.2 m wide and 2.2 m tall like the arena collider
+  Prop_ArenaPillar_B   gnarled root stump with the same footprint
 """
 
-import math
-import bpy
-import bmesh
-from mathutils import Euler, Matrix, Vector
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from miscast_model_kit import *  # noqa: E402,F403
 
 
-def srgb_hex_to_linear(hex_rgb, alpha=1.0):
-    clean = hex_rgb.strip().lstrip("#")
-    r = int(clean[0:2], 16) / 255.0
-    g = int(clean[2:4], 16) / 255.0
-    b = int(clean[4:6], 16) / 255.0
-
-    def ch(x):
-        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-
-    return (ch(r), ch(g), ch(b), alpha)
-
-
-def make_mat(name, hex_rgb, roughness=0.84, metallic=0.0, emission_strength=0.0):
-    mat = bpy.data.materials.new(name=name)
-    lin = srgb_hex_to_linear(hex_rgb, 1.0)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = lin
-        bsdf.inputs["Roughness"].default_value = roughness
-        bsdf.inputs["Metallic"].default_value = metallic
-        if emission_strength > 0.0 and "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = lin
-            bsdf.inputs["Emission Strength"].default_value = emission_strength
-    mat.diffuse_color = lin
-    return mat
+def shide(p, s=1.0, normal=(0, -1, 0)):
+    """Folded paper streamer: a zigzag of small plates."""
+    g = Geo()
+    n = V(normal).normalized()
+    side = V((0, 0, 1)).cross(n)
+    for i in range(4):
+        c = V(p) + side * (0.026 * s * (1 if i % 2 else -1)) + V((0, 0, -0.050 * s * (i + 0.5)))
+        a = math.degrees(math.atan2(n.x, -n.y))
+        g = g + box(c + n * 0.004 * i, (0.058 * s, 0.008, 0.066 * s), (0, 12 * (1 if i % 2 else -1), a))
+    return g
 
 
-def add_lofted_tube(bm, rings, cap_start=True, cap_end=True, mat_index=0, seg=12):
-    ring_verts = []
-    for item in rings:
-        center, rx, ry = item[0], item[1], item[2]
-        rot = item[3] if len(item) > 3 and item[3] is not None else Euler((0, 0, 0), "XYZ")
-        rmat = rot.to_matrix()
-        verts = []
-        for i in range(seg):
-            ang = (2.0 * math.pi * i) / seg
-            local = Vector((math.cos(ang) * rx, math.sin(ang) * ry, 0.0))
-            verts.append(bm.verts.new(center + (rmat @ local)))
-        ring_verts.append(verts)
-
-    for r in range(len(ring_verts) - 1):
-        r0, r1 = ring_verts[r], ring_verts[r + 1]
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
-            f.material_index = mat_index
-
-    if cap_start:
-        c0 = sum((v.co for v in ring_verts[0]), Vector()) / seg
-        vc = bm.verts.new(c0)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[0][ni], ring_verts[0][i], vc))
-            f.material_index = mat_index
-
-    if cap_end:
-        c1 = sum((v.co for v in ring_verts[-1]), Vector()) / seg
-        vc = bm.verts.new(c1)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[-1][i], ring_verts[-1][ni], vc))
-            f.material_index = mat_index
-
-
-def add_branch(bm, pts_r, mat_index=0, seg=7):
-    rings = []
-    for i, (pt, rad) in enumerate(pts_r):
-        direction = (pts_r[i + 1][0] - pt).normalized() if i < len(pts_r) - 1 else (pt - pts_r[i - 1][0]).normalized()
-        rot = direction.to_track_quat("Z", "Y").to_euler()
-        rings.append((pt, rad, rad * 0.85, rot))
-    add_lofted_tube(bm, rings, cap_start=True, cap_end=True, mat_index=mat_index, seg=seg)
-
-
-def add_box(bm, center, size, rot_euler=None, mat_index=0):
-    res = bmesh.ops.create_cube(bm, size=1.0)
-    verts = res["verts"]
-    smat = Matrix.Diagonal((size[0], size[1], size[2], 1.0))
-    rmat = rot_euler.to_matrix().to_4x4() if rot_euler else Matrix.Identity(4)
-    tmat = Matrix.Translation(center)
-    bmesh.ops.transform(bm, matrix=tmat @ rmat @ smat, verts=verts)
-    for f in {f for v in verts for f in v.link_faces}:
-        f.material_index = mat_index
-
-
-def finalize_mesh(name, bm, mat_list, collection, smooth=False):
-    mesh = bpy.data.meshes.new(name + "_Mesh")
-    bm.normal_update()
-    bm.to_mesh(mesh)
-    bm.free()
-    if smooth:
-        for p in mesh.polygons:
-            p.use_smooth = True
-    obj = bpy.data.objects.new(name, mesh)
-    collection.objects.link(obj)
-    for m in mat_list:
-        obj.data.materials.append(m)
-    return obj
-
-
-def build_forest_gate(mats, collection):
-    # 0=dark_stone, 1=elven_marble, 2=withered_bark, 3=forest_moss, 4=rune_cyan, 5=gold_trim
-    bm = bmesh.new()
-
-    # Stepped stone threshold base at Z=0.0
-    add_box(bm, Vector((0, 0, 0.08)), (2.75, 0.96, 0.16), mat_index=0)
-
-    # Left & right carved elven gate jamb columns (Z: 0.16 .. 2.30)
-    for side in (-1.0, 1.0):
-        px = side * 1.05
-        add_box(bm, Vector((px, 0, 0.28)), (0.58, 0.72, 0.24), mat_index=0)
-        add_lofted_tube(
-            bm,
-            [
-                (Vector((px, 0, 0.40)), 0.25, 0.28, None),
-                (Vector((px, 0, 1.35)), 0.23, 0.26, None),
-                (Vector((px, 0, 2.24)), 0.27, 0.30, None),
-            ],
-            mat_index=1,
-            seg=8,
-        )
-        # Climbing withered roots gripping columns
-        add_branch(
-            bm,
-            [
-                (Vector((px + side * 0.24, -0.22, 0.08)), 0.09),
-                (Vector((px + side * 0.26, -0.02, 1.05)), 0.075),
-                (Vector((px + side * 0.10, -0.24, 2.15)), 0.065),
-                (Vector((side * 0.45, -0.18, 2.82)), 0.050),
-            ],
-            mat_index=2,
-            seg=7,
-        )
-
-    # Pointed Gothic Elven Arch spanning columns (Z: 2.20 .. 3.12)
-    arch_pts = []
-    for i in range(11):
-        t = i / 10.0
-        ang = math.pi * (1.0 - t)
-        ax = math.cos(ang) * 1.05
-        az = 2.20 + math.sin(ang) * 0.88 + (1.0 - abs(t - 0.5) * 2.0) * 0.18
-        arch_pts.append((Vector((ax, 0.0, az)), 0.24))
-    add_branch(bm, arch_pts, mat_index=1, seg=8)
-
-    # Moss cap & Glowing Cyan Keystone Rune at arch apex (reward indicator mount!)
-    add_box(bm, Vector((0, 0, 3.16)), (0.48, 0.52, 0.42), Euler((0, math.radians(45), 0), "XYZ"), mat_index=0)
-    add_box(bm, Vector((0, -0.25, 3.16)), (0.24, 0.08, 0.24), Euler((0, math.radians(45), 0), "XYZ"), mat_index=4)
-    # Recessed dark abyss portal void inside doorway
-    add_box(bm, Vector((0, 0.04, 1.25)), (1.58, 0.10, 2.18), mat_index=0)
-    add_box(bm, Vector((0, -0.02, 1.25)), (1.36, 0.04, 1.98), mat_index=4)
-
-    obj = finalize_mesh(
-        "Prop_ForestGate",
-        bm,
-        [mats["dark_stone"], mats["elven_marble"], mats["withered_bark"], mats["forest_moss"], mats["rune_cyan"], mats["gold_trim"]],
-        collection,
-        smooth=False,
-    )
-    obj.location = Vector((-3.2, 0.0, 0.0))
-    return obj
-
-
-def build_spirit_shrine(mats, collection):
-    # Japanese Spirit Contract Altar wrapped in Shimenawa rope & white Shide talismans!
-    # 0=dark_stone, 1=elven_marble, 2=shimenawa_rope, 3=shide_paper, 4=amber_glow, 5=maroon_cord
-    bm = bmesh.new()
-
-    # Tiered octagonal shrine pedestal grounded at Z=0.0
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0, 0, 0.00)), 0.72, 0.72, None),
-            (Vector((0, 0, 0.16)), 0.68, 0.68, None),
-            (Vector((0, 0, 0.18)), 0.52, 0.52, None),
-            (Vector((0, 0, 0.34)), 0.48, 0.48, None),
-        ],
-        mat_index=0,
-        seg=8,
-    )
-    # Central carved sacred stele (Z: 0.34 .. 1.92)
-    add_lofted_tube(
-        bm,
-        [
-            (Vector((0, 0, 0.34)), 0.32, 0.22, None),
-            (Vector((0, 0, 1.38)), 0.30, 0.20, None),
-            (Vector((0, 0, 1.88)), 0.24, 0.16, None),
-        ],
-        mat_index=1,
-        seg=8,
-    )
-    # Curved miniature torii-style stone roof cap
-    add_box(bm, Vector((0, 0, 1.96)), (1.16, 0.46, 0.12), mat_index=0)
-    add_box(bm, Vector((-0.56, 0, 2.02)), (0.24, 0.46, 0.12), Euler((0, math.radians(-18), 0), "XYZ"), mat_index=0)
-    add_box(bm, Vector((0.56, 0, 2.02)), (0.24, 0.46, 0.12), Euler((0, math.radians(18), 0), "XYZ"), mat_index=0)
-
-    # Thick braided Shimenawa sacred rope wrapping front of stele!
-    rope_pts = []
-    for i in range(9):
-        u = (i / 8.0) * 2.0 - 1.0
-        rx = u * 0.44
-        ry = -0.24 - (1.0 - u * u) * 0.08
-        rz = 1.48 - (1.0 - u * u) * 0.12
-        rad = 0.055 * (1.0 - 0.35 * abs(u))
-        rope_pts.append((Vector((rx, ry, rz)), rad))
-    add_branch(bm, rope_pts, mat_index=2, seg=8)
-
-    # 3 Zig-zag white Shide paper talismans hanging from Shimenawa
-    for sx in (-0.24, 0.0, 0.24):
-        add_box(bm, Vector((sx, -0.32, 1.24)), (0.07, 0.015, 0.14), Euler((0, math.radians(12), 0), "XYZ"), mat_index=3)
-        add_box(bm, Vector((sx + 0.02, -0.325, 1.12)), (0.07, 0.015, 0.14), Euler((0, math.radians(-14), 0), "XYZ"), mat_index=3)
-
-    # Maroon ritual ribbon + glowing Spirit Contract orb nested in center recess
-    add_box(bm, Vector((0, -0.20, 0.90)), (0.26, 0.08, 0.30), mat_index=5)
-    add_box(bm, Vector((0, -0.24, 0.90)), (0.16, 0.08, 0.20), Euler((0, math.radians(45), 0), "XYZ"), mat_index=4)
-
-    obj = finalize_mesh(
-        "Prop_SpiritShrine",
-        bm,
-        [mats["dark_stone"], mats["elven_marble"], mats["shimenawa_rope"], mats["shide_paper"], mats["amber_glow"], mats["maroon_cord"]],
-        collection,
-        smooth=False,
-    )
-    obj.location = Vector((0.0, 0.0, 0.0))
-    return obj
-
-
-def build_arena_pillars(mats, collection):
-    # Pillar A: Cracked elven marble ruin column wrapped in roots
-    bm_a = bmesh.new()
-    add_box(bm_a, Vector((0, 0, 0.14)), (0.92, 0.92, 0.28), mat_index=0)
-    add_lofted_tube(
-        bm_a,
-        [
-            (Vector((0, 0, 0.28)), 0.34, 0.34, None),
-            (Vector((0, 0, 1.25)), 0.31, 0.31, None),
-            (Vector((0.04, 0, 2.05)), 0.29, 0.29, Euler((0.12, 0.22, 0), "XYZ")),
-        ],
-        mat_index=1,
-        seg=10,
-    )
-    add_branch(
-        bm_a,
-        [
-            (Vector((-0.36, -0.20, 0.05)), 0.09),
-            (Vector((-0.18, -0.34, 0.78)), 0.075),
-            (Vector((0.22, -0.28, 1.48)), 0.06),
-            (Vector((0.30, 0.10, 2.00)), 0.04),
-        ],
-        mat_index=2,
-        seg=7,
-    )
-    pillar_a = finalize_mesh(
-        "Prop_ArenaPillar_A",
-        bm_a,
-        [mats["dark_stone"], mats["elven_marble"], mats["withered_bark"]],
-        collection,
-        smooth=False,
-    )
-    pillar_a.location = Vector((2.6, 0.0, 0.0))
-
-    # Pillar B: Gnarled withered root-stump obstacle with moss crown
-    bm_b = bmesh.new()
-    add_lofted_tube(
-        bm_b,
-        [
-            (Vector((0, 0, 0.00)), 0.56, 0.52, None),
-            (Vector((0.02, -0.02, 0.45)), 0.40, 0.38, None),
-            (Vector((-0.02, 0.02, 0.96)), 0.34, 0.32, None),
-            (Vector((0.0, 0.0, 1.24)), 0.28, 0.26, Euler((0.20, -0.15, 0), "XYZ")),
-        ],
-        mat_index=0,
-        seg=10,
-    )
-    for deg in (25, 145, 255):
-        rad = math.radians(deg)
-        dx, dy = math.sin(rad), math.cos(rad)
-        add_branch(
-            bm_b,
-            [
-                (Vector((dx * 0.28, dy * 0.28, 0.48)), 0.11),
-                (Vector((dx * 0.55, dy * 0.55, 0.22)), 0.08),
-                (Vector((dx * 0.78, dy * 0.78, 0.02)), 0.04),
-            ],
-            mat_index=0,
-            seg=7,
-        )
-    add_lofted_tube(
-        bm_b,
-        [
-            (Vector((0.0, -0.04, 1.12)), 0.32, 0.28, None),
-            (Vector((0.0, -0.04, 1.28)), 0.24, 0.22, None),
-        ],
-        mat_index=1,
-        seg=10,
-    )
-    pillar_b = finalize_mesh("Prop_ArenaPillar_B", bm_b, [mats["withered_bark"], mats["forest_moss"]], collection, smooth=True)
-    pillar_b.location = Vector((4.6, 0.0, 0.0))
-    return pillar_a, pillar_b
+def rope(points, r, turns=1.0, closed=False):
+    """Twisted straw rope made of two strands."""
+    dense = [V(p) for p in (spline(points + points[:1], 8)[:-1] if closed else spline(points, 8))]
+    out = Geo()
+    n = len(dense)
+    for ph in (0, math.pi):
+        pts = []
+        for i, p in enumerate(dense):
+            t = (dense[(i + 1) % n] - dense[i - 1]) if (closed or 0 < i < n - 1) else (dense[min(i + 1, n - 1)] - dense[max(i - 1, 0)])
+            t.normalize()
+            u = t.cross(V((0, 0, 1)))
+            u = u.normalized() if u.length > 1e-3 else V((1, 0, 0))
+            w = u.cross(t)
+            a = ph + 2 * math.pi * turns * i / (n if closed else n - 1)
+            pts.append(tuple(p + (u * math.cos(a) + w * math.sin(a)) * r * 0.5))
+        out = out + tube(pts, r * 0.62, seg=7, sub=1, closed=closed)
+    return out
 
 
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.render.fps = 30
-    scene.unit_settings.system = "METRIC"
-    scene.unit_settings.scale_length = 1.0
+    m = Model("Prop_Biome1_GatesAndShrine", 1.6)
+    m.layout = {"Prop_ForestGate": (-2.1, 0, 0), "Prop_SpiritShrine": (0.35, 0, 0), "Prop_ArenaPillar_A": (2.0, 0, 0), "Prop_ArenaPillar_B": (3.6, 0, 0)}
+    M = m.material
+    M("marble", "Mat_Biome1_AgedMarble", "#A9A896", rough=0.5)
+    M("stone", "Mat_Biome1_DarkStone", "#55564F")
+    M("bark", "Mat_Biome1_Bark", "#4A3E31")
+    M("dark", "Mat_Biome1_DeepBark", "#2D251E")
+    M("moss", "Mat_Biome1_Moss", "#4C5B34")
+    M("ink", "Mat_Biome1_InkCrack", "#15161B")
+    M("rope", "Mat_Biome1_ShimenawaRope", "#B59A62")
+    M("paper", "Mat_Biome1_ShidePaper", "#E6E0D0")
+    M("wood", "Mat_Biome1_ShrineWood", "#6B2C2C")
+    M("roof", "Mat_Biome1_ShrineRoof", "#2B3440")
+    M("rune", "Mat_Biome1_CyanRune", "#54E6D4", glow=4)
+    M("fung", "Mat_Biome1_SporeAccent", "#9CE03E", glow=2)
+    rnd = random.Random(9)
 
-    col = bpy.data.collections.new("MISCAST_Prop_Biome1_Kit")
-    scene.collection.children.link(col)
+    # ---------------------------------------------------------------- gate
+    G = dict(obj="Prop_ForestGate")
+    for s in (1, -1):
+        m.add(box((s * 1.12, 0, 0.11), (0.70, 0.74, 0.22), bevel=0.035), "stone", **G)
+        m.add(box((s * 1.12, 0, 0.29), (0.58, 0.62, 0.15), bevel=0.03), "marble", **G)
+        z = 0.365
+        for k, h in enumerate((0.44, 0.40, 0.46, 0.38)):
+            m.add(box((s * (1.12 + rnd.uniform(-0.012, 0.012)), rnd.uniform(-0.012, 0.012), z + h / 2), (0.44 - 0.012 * k, 0.48 - 0.012 * k, h - 0.012), (0, 0, rnd.uniform(-2.5, 2.5)), 0.024), "marble", **G)
+            z += h
+        m.add(box((s * 1.10, 0, z + 0.06), (0.60, 0.62, 0.13), bevel=0.03), "marble", **G)
+        ztop = z + 0.12
+    for i in range(9):                                   # voussoirs
+        if i == 4:
+            continue
+        a = math.radians(-80 + i * 20)
+        c = V((math.sin(a) * 1.10, 0, ztop + 0.02 + math.cos(a) * 0.80))
+        m.add(box(c, (0.40, 0.46, 0.345), (0, math.degrees(math.atan2(math.sin(a) * 0.80, math.cos(a) * 1.10)), rnd.uniform(-2, 2)), 0.026), "marble", **G)
+    key = V((0, -0.02, ztop + 0.86))
+    m.add(slab([(-0.15, -0.24), (0.15, -0.24), (0.25, 0.22), (0.0, 0.40), (-0.25, 0.22)], 0.60, center=key, bevel=0.03), "stone", **G)
+    ky = key.y - 0.31
+    m.add(tube([(0.115 * math.cos(a), ky, key.z + 0.04 + 0.115 * math.sin(a)) for a in [k * math.pi / 6 for k in range(12)]], 0.013, seg=7, sub=2, closed=True), "rune", ao=0, **G)
+    m.add(blade([(0, ky, key.z - 0.045), (0, ky - 0.006, key.z + 0.035), (0, ky, key.z + 0.125)], [0.004, 0.042, 0.002], thick=0.018, sub=4), "rune", ao=0, **G)
+    for s in (1, -1):
+        m.add(slab([(0, 0), (0.17, 0.10), (0.34, 0.44), (0.20, 0.30), (0.02, 0.16)] if s > 0 else [(0, 0), (-0.02, 0.16), (-0.20, 0.30), (-0.34, 0.44), (-0.17, 0.10)], 0.16, center=(s * 0.74, 0, ztop + 0.78), bevel=0.02), "marble", **G)
+        for k in range(3):                               # runes down the posts
+            m.add(blade([(s * 1.12, -0.250, 0.68 + k * 0.40), (s * 1.12 + 0.03, -0.258, 0.75 + k * 0.40), (s * 1.12, -0.250, 0.84 + k * 0.40)], [0.003, 0.024, 0.002], thick=0.02, sub=3), "rune", ao=0, **G)
+    # Withered roots climb both posts and cross the arch.
+    for s, ph, top_ in ((1, 0.2, 1.0), (-1, 2.2, 0.72), (1, 3.4, 0.62), (-1, 5.0, 1.0)):
+        pts = [(s * 1.12 + math.sin(ph) * 0.62, -math.cos(ph) * 0.60, 0.03)]
+        for k in range(8):
+            a = ph + k * 0.72
+            pts.append((s * 1.12 + math.sin(a) * 0.315, -math.cos(a) * 0.335, 0.22 + k * 0.27 * top_))
+        if top_ == 1.0:
+            for a in (62, 36, 10):
+                q = math.radians(a)
+                pts.append((s * math.sin(q) * 1.10, -0.27 if s > 0 else 0.27, ztop + 0.22 + math.cos(q) * 0.80))
+        n = len(pts)
+        m.add(tube(pts, [0.085 * (1 - 0.82 * i / (n - 1)) for i in range(n)], seg=9, sub=5), "bark" if s > 0 else "dark", **G)
+    for i in range(9):                                   # hanging strands
+        x = -0.72 + i * 0.18
+        z0 = ztop + 0.02 + math.sqrt(max(0, 1 - (x / 1.1) ** 2)) * 0.80 - 0.16
+        l = 0.22 + 0.30 * abs(math.sin(i * 2.3))
+        m.add(tube([(x, -0.10, z0), (x + 0.02, -0.13, z0 - l * 0.5), (x - 0.01, -0.12, z0 - l)], [0.015, 0.012, 0.002], seg=6, sub=3), "dark" if i % 2 else "moss", **G)
+    for x, y, z, r in ((1.12, 0, ztop + 0.02, 0.27), (-1.06, 0.05, ztop + 0.02, 0.24), (0.52, 0, ztop + 0.93, 0.20), (-1.32, -0.20, 0.22, 0.17), (1.36, -0.16, 0.22, 0.19)):
+        m.add(ball((x, y, z), (r * 1.2, r * 1.15, r * 0.34), (0, x * 12, 0), 12, 6), "moss", flat=True, **G)
+    # Two short approach steps between the posts.
+    m.add(box((0, -0.10, 0.035), (1.56, 0.86, 0.07), bevel=0.02), "stone", **G)
+    m.add(box((0, 0.02, 0.095), (1.46, 0.56, 0.06), bevel=0.018), "marble", **G)
 
-    mats = {
-        "dark_stone": make_mat("Mat_Kit_DarkStone", "#323734", roughness=0.88),
-        "elven_marble": make_mat("Mat_Kit_ElvenMarble", "#8A9086", roughness=0.76),
-        "withered_bark": make_mat("Mat_Kit_WitheredBark", "#2B221A", roughness=0.92),
-        "forest_moss": make_mat("Mat_Kit_ForestMoss", "#2E4A29", roughness=0.88),
-        "rune_cyan": make_mat("Mat_Kit_RuneCyan", "#5CE8F2", roughness=0.22, emission_strength=3.0),
-        "gold_trim": make_mat("Mat_Kit_GoldTrim", "#C7993A", roughness=0.38, metallic=0.68),
-        "shimenawa_rope": make_mat("Mat_Kit_ShimenawaRope", "#B59C68", roughness=0.86),
-        "shide_paper": make_mat("Mat_Kit_ShidePaper", "#EAE5D8", roughness=0.68),
-        "amber_glow": make_mat("Mat_Kit_SpiritAmber", "#F5B841", roughness=0.22, emission_strength=3.2),
-        "maroon_cord": make_mat("Mat_Kit_MaroonCord", "#7E262B", roughness=0.82),
-    }
+    # -------------------------------------------------------------- shrine
+    S = dict(obj="Prop_SpiritShrine")
+    m.add(box((0, 0, 0.08), (1.10, 0.96, 0.16), bevel=0.03), "stone", **S)
+    m.add(box((0, 0, 0.235), (0.86, 0.74, 0.16), (0, 0, 1.5), 0.028), "stone", **S)
+    m.add(lathe([(0.27, 0.31), (0.235, 0.36), (0.215, 0.56), (0.26, 0.68), (0.36, 0.72), (0.36, 0.78), (0.33, 0.80)], (0, 0, 0), 8), "marble", flat=True, **S)
+    for s in (1, -1):
+        for y in (-0.17, 0.17):
+            m.add(box((s * 0.205, y, 0.975), (0.055, 0.055, 0.36), bevel=0.008), "wood", **S)
+    m.add(box((0, 0.17, 0.965), (0.40, 0.030, 0.32), bevel=0.006), "wood", tint=lambda c, n: (0.7, 0.7, 0.7), **S)
+    m.add(box((0, 0, 0.815), (0.52, 0.46, 0.040), bevel=0.008), "wood", **S)
+    m.add(box((0, 0, 1.165), (0.52, 0.44, 0.045), bevel=0.008), "wood", **S)
+    for s in (1, -1):                                    # upswept gable roof
+        m.add(blade([(0, 0, 1.415), (s * 0.20, 0, 1.290), (s * 0.40, 0, 1.225), (s * 0.55, 0, 1.262)], [0.36, 0.37, 0.39, 0.41], normal=(s * 0.4, 0, 1), thick=0.075, cup=0.05, sub=4), "roof", **S)
+        m.add(tube([(0, s * 0.33, 1.42), (s * 0.02, s * 0.36, 1.52), (0, s * 0.42, 1.60)], [0.024, 0.018, 0.004], seg=7), "roof", **S)
+    m.add(tube([(0, -0.40, 1.430), (0, 0, 1.418), (0, 0.40, 1.430)], 0.034, seg=9), "roof", **S)
+    m.add(ball((0, 0.0, 0.955), (0.090, 0.090, 0.100), seg=14, rings=9), "rune", ao=0, **S)
+    for a in range(3):                                   # three magatama-like flames
+        q = math.radians(a * 120)
+        o = V((math.sin(q) * 0.115, -math.cos(q) * 0.115, 0.90))
+        m.add(tube([tuple(o), tuple(o + V((math.cos(q) * 0.03, math.sin(q) * 0.03, 0.07))), tuple(o + V((0, 0, 0.15)))], [0.018, 0.013, 0.001], seg=7), "rune", ao=0, **S)
+    m.add(rope([(-0.33, -0.245, 1.135), (-0.17, -0.285, 1.065), (0, -0.295, 1.045), (0.17, -0.285, 1.065), (0.33, -0.245, 1.135)], 0.040, 6), "rope", ao=0.6, **S)
+    for x, z in ((-0.19, 1.045), (0.0, 1.015), (0.19, 1.045)):
+        m.add(shide((x, -0.318, z), 0.92), "paper", ao=0.2, **S)
+    m.add(rope([(0.262 * math.sin(a), -0.262 * math.cos(a), 0.50) for a in [k * math.pi / 4 for k in range(8)]], 0.036, 10, closed=True), "rope", ao=0.6, **S)
+    for a in (-42, 0, 42, 180):
+        q = math.radians(a)
+        d = V((math.sin(q), -math.cos(q), 0))
+        m.add(shide(d * 0.302 + V((0, 0, 0.485)), 0.72, d), "paper", ao=0.2, **S)
+    for s in (1, -1):                                    # stone lanterns
+        m.add(lathe([(0.075, 0.16), (0.045, 0.20), (0.040, 0.42), (0.080, 0.46), (0.080, 0.49)], (s * 0.45, -0.36, 0), 8), "stone", flat=True, **S)
+        m.add(box((s * 0.45, -0.36, 0.555), (0.080, 0.080, 0.12)), "rune", ao=0, **S)
+        for x, y in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            m.add(box((s * 0.45 + x * 0.045, -0.36 + y * 0.045, 0.555), (0.020, 0.020, 0.13)), "stone", **S)
+        m.add(lathe([(0.115, 0.615), (0.120, 0.635), (0.055, 0.690), (0.022, 0.715), (0.006, 0.755)], (s * 0.45, -0.36, 0), 8), "stone", flat=True, **S)
+    for i in range(5):
+        a = 0.5 + i * 1.3
+        x, y = math.sin(a), -math.cos(a) + 0.15
+        m.add(tube([(x * 0.72, y * 0.62, 0.02), (x * 0.56, y * 0.50, 0.14), (x * 0.45, y * 0.41, 0.30), (x * 0.30, y * 0.30, 0.44)], [0.050, 0.042, 0.030, 0.004], seg=7), "bark", **S)
+    for x, y, z, r in ((0.32, 0.26, 0.32, 0.13), (-0.42, 0.30, 0.165, 0.14), (-0.30, 0.10, 1.31, 0.12)):
+        m.add(ball((x, y, z), (r * 1.3, r * 1.2, r * 0.36), (0, -28 if z > 1 else 0, 0), 11, 6), "moss", flat=True, **S)
 
-    build_forest_gate(mats, col)
-    build_spirit_shrine(mats, col)
-    build_arena_pillars(mats, col)
-    print("BUILD_BIOME1_PROPS_OK")
+    # ------------------------------------------------------------ pillar A
+    A = dict(obj="Prop_ArenaPillar_A")
+    m.add(box((0, 0, 0.10), (1.18, 1.18, 0.20), bevel=0.035), "stone", **A)
+    m.add(lathe([(0.54, 0.20), (0.57, 0.25), (0.54, 0.31), (0.47, 0.34), (0.46, 0.38)], seg=28), "marble", **A)
+    def drum(z0, z1, r, carve=None, tris=2600):
+        g = tube([(0, 0, z0), (0, 0, z1)], r * 0.90, seg=24, sub=1, round_caps=False)
+        for k in range(16):
+            a = k * math.pi / 8
+            g = g + tube([(math.cos(a) * r * 0.90, math.sin(a) * r * 0.90, z0), (math.cos(a) * r * 0.885, math.sin(a) * r * 0.885, z1)], r * 0.155, seg=8, sub=1, round_caps=False)
+        return fuse(g, 0.022, 1, tris, carve=carve)
+    d1 = drum(0.37, 1.13, 0.45, box((0.42, -0.30, 1.10), (0.34, 0.34, 0.26), (25, 30, 10)))
+    d2 = drum(1.15, 2.16, 0.435, box((0.25, 0.10, 2.22), (1.3, 1.5, 0.52), (6, 27, 0)) + box((-0.40, -0.34, 1.60), (0.24, 0.26, 0.30), (10, 20, 40))).moved((0.018, 0.012, 0), (0, 0, 7))
+    for d in (d1, d2):
+        m.add(d, "marble", **A)
+        s = Surface(d)
+        zz = 0.95 if d is d1 else 1.80
+        for i, (x, dr) in enumerate(((-0.15, (0, 1, 0)), (0.12, (0, -1, 0)))):
+            m.add(crack_web(s, (x, -3 * dr[1], zz), 178, 0.46, seed=80 + i + int(zz * 10), direction=dr, width=0.013), "ink", ao=0, **A)
+    for ph, h, r in ((0.4, 1.95, 0.075), (2.6, 1.35, 0.062), (4.4, 1.62, 0.066)):
+        pts = [(math.sin(ph - 0.5) * 0.60, -math.cos(ph - 0.5) * 0.58, 0.03)] + [(math.sin(ph + k * 0.50) * 0.475, -math.cos(ph + k * 0.50) * 0.475, 0.22 + (h - 0.22) * k / 7) for k in range(8)]
+        m.add(tube(pts, [r * (1 - 0.86 * i / 8) for i in range(9)], seg=8, sub=5), "bark" if ph != 2.6 else "dark", **A)
+        for k in (3, 5):
+            p = V(pts[k + 1])
+            d = V((p.x, p.y, 0)).normalized()
+            m.add(blade([tuple(p), tuple(p + d * 0.08 + V((0, 0, 0.05))), tuple(p + d * 0.15 + V((0, 0, -0.02)))], [0.012, 0.050, 0.002], normal=(0, 0, 1), thick=0.012, cup=-0.3, sub=3), "moss", **A)
+    for x, y, z, r in ((-0.20, 0.05, 2.06, 0.17), (0.42, 0.36, 0.21, 0.19), (-0.44, -0.40, 0.21, 0.16)):
+        m.add(ball((x, y, z), (r * 1.25, r * 1.15, r * 0.36), (0, 14 if z > 1 else 0, 0), 11, 6), "moss", flat=True, **A)
+    for x, y, r in ((0.50, -0.46, 0.085), (0.38, -0.54, 0.055)):
+        m.add(box((x, y, 0.20 + r * 0.6), (r * 1.7, r * 1.4, r * 1.3), (20, 34, 50 * r * 10), 0.012), "marble", **A)
+
+    # ------------------------------------------------------------ pillar B
+    B = dict(obj="Prop_ArenaPillar_B")
+    core_ = tube([(0, 0, 0.02), (0.03, 0, 0.50), (-0.02, 0.02, 1.10), (0.02, 0, 1.62)], [(0.50, 0.50), (0.41, 0.40), (0.37, 0.38), (0.36, 0.35)], seg=20, round_caps=False)
+    for i in range(10):
+        a = i * math.pi / 5
+        core_ = core_ + tube([(math.sin(a + k * 0.24) * (0.56, 0.43, 0.38, 0.35, 0.34)[k], -math.cos(a + k * 0.24) * (0.56, 0.43, 0.38, 0.35, 0.34)[k], (0.02, 0.32, 0.80, 1.28, 1.66 + 0.10 * (i % 3))[k]) for k in range(5)], [0.115, 0.095, 0.085, 0.080, 0.050], seg=9, sub=4)
+    hole = ball((0.04, -0.42, 0.98), (0.135, 0.26, 0.20)) + tube([(0, 0, 1.36), (0, 0, 2.0)], [0.19, 0.25], seg=14, sub=1)
+    st = fuse(core_, 0.021, 2, 5200, carve=hole)
+    m.add(st, lambda c, n: "dark" if (c - V((0.04, -0.36, 0.98))).length < 0.24 and c.y > -0.40 and n.y > -0.3 or (c.z > 1.38 and c.xy.length < 0.27 and n.xy.dot(c.xy) <= 0) else "bark", **B)
+    for i in range(9):
+        a = i * 2 * math.pi / 9
+        h = 0.20 + 0.32 * abs(math.sin(i * 1.9))
+        x, y = math.sin(a), -math.cos(a)
+        m.add(tube([(x * 0.31, y * 0.31, 1.52), (x * 0.335, y * 0.335, 1.70 + h * 0.3), (x * 0.36, y * 0.36, 1.70 + h)], [(0.090, 0.042), (0.062, 0.030), (0.003, 0.003)], seg=7, up=(x, y, 0)), "bark", **B)
+    for i in range(7):
+        a = i * 2 * math.pi / 7 + 0.3
+        x, y = math.sin(a), -math.cos(a)
+        m.add(tube([(x * 0.38, y * 0.38, 0.34), (x * 0.52, y * 0.52, 0.13), (x * 0.60 - y * 0.10, y * 0.60 + x * 0.10, 0.045), (x * 0.62 - y * 0.24, y * 0.62 + x * 0.24, 0.012)], [0.085, 0.078, 0.046, 0.006], seg=8), "bark", **B)
+    m.add(ball((0.04, -0.30, 0.95), (0.075, 0.060, 0.105), seg=12, rings=8), "fung", ao=0, **B)
+    s = Surface(st)
+    for a, z, r in ((-60, 0.70, 0.12), (-48, 0.88, 0.09), (65, 1.18, 0.13), (52, 1.36, 0.09), (150, 0.95, 0.13), (200, 1.25, 0.11)):
+        q = math.radians(a)
+        p, n = s.nearest((math.sin(q) * 0.5, -math.cos(q) * 0.5, z))
+        m.add(lathe([(r * 0.35, -0.020), (r, -0.008), (r * 1.02, 0.008), (r * 0.70, 0.040), (r * 0.2, 0.054)], tuple(p + n * r * 0.30), 12), "moss" if r > 0.1 else "fung", ao=0.4, **B)
+    m.build()
+
+    names = [o.name for o in m.objects]
+    m.finish(stage=5.0, zoom=1.05, wide=True, extra=[(n, [n]) for n in names])
 
 
-if __name__ == "__main__":
-    main()
+main()

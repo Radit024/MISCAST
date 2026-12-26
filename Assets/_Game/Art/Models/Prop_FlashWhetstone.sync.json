@@ -1,0 +1,38 @@
+{
+  "assetName": "Prop_FlashWhetstone",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Prop_FlashWhetstone.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Prop_FlashWhetstone.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Prop_MerchantCart.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:50.043894+00:00",
+  "hasArmature": false,
+  "clips": [],
+  "materials": [
+    "Mat_Item_FlashSpark",
+    "Mat_Item_Leather",
+    "Mat_Item_Whetstone"
+  ],
+  "triangleCount": 984,
+  "worldBounds": {
+    "min": [
+      -0.1598,
+      -0.0998,
+      0.001
+    ],
+    "max": [
+      0.1644,
+      0.1047,
+      0.1556
+    ],
+    "size": [
+      0.3242,
+      0.2045,
+      0.1546
+    ],
+    "center": [
+      0.0023,
+      0.0024,
+      0.0783
+    ]
+  }
+}

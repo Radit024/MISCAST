@@ -22,7 +22,7 @@ namespace Miscast.Game
         private Renderer _weaponSlashRenderer;
         private Renderer _auraRingRenderer;
         private Renderer _wardRingRenderer;
-        private HeroVisualAnimatorBridge _hero3DBridge;
+        private IHeroVisual _heroVisual;
 
         public static readonly Color KitsuneBodyColor = new Color(0.78f, 0.20f, 0.16f);
         public static readonly Color KoiBodyColor = new Color(0.14f, 0.35f, 0.65f);
@@ -408,7 +408,7 @@ namespace Miscast.Game
             else
             {
                 _slashVisualTimer = 0.20f;
-                _hero3DBridge?.TriggerSlashAnimation();
+                _heroVisual?.TriggerSlash(0f, config.attackRecovery, config.meleeRange + 0.8f, 150f);
                 MoveClamped(_facingDirection * 1.4f);
                 int dmg = Mathf.RoundToInt(config.kitsuneSpecialDamage * _bonusDamageMultiplier);
                 DeliverArcAttack(dmg, config.meleeRange + 0.8f, 150f, applyKitsunebiStacks: 2, knockback: 0.5f, triggerChainLightning: false, label: "Tebasan Api Kitsune");
@@ -460,12 +460,12 @@ namespace Miscast.Game
                 _comboStep = (_comboStep % 3) + 1;
                 _isAttacking = true;
                 _attackHitDelivered = false;
-                _hero3DBridge?.TriggerSlashAnimation();
                 _facingDirection = _input.ResolveAimDirection(transform.position, _mainCamera, _facingDirection);
                 transform.forward = _facingDirection;
 
                 float speedMult = _currentStance == StanceId.Kitsune ? config.kitsuneAttackSpeedMultiplier : 1f;
                 _attackPhaseTimer = config.attackWindup / speedMult;
+                _heroVisual?.TriggerSlash(_attackPhaseTimer, config.attackRecovery / speedMult, config.meleeRange, config.meleeArcDegrees);
             }
 
             if (!_isAttacking) return;
@@ -702,11 +702,12 @@ namespace Miscast.Game
                 col.center = new Vector3(0f, 0.9f, 0f);
             }
 
-            Transform existingHero3D = transform.Find("Visual_Hero3D");
+            Transform existingHero = transform.Find("Visual_HeroSprite");
+            if (existingHero == null) existingHero = transform.Find("Visual_Hero3D");
             Transform existingBody = transform.Find("Visual_RaglanTorso");
-            if (existingHero3D != null || existingBody != null)
+            if (existingHero != null || existingBody != null)
             {
-                _hero3DBridge = existingHero3D != null ? existingHero3D.GetComponent<HeroVisualAnimatorBridge>() : null;
+                _heroVisual = existingHero != null ? existingHero.GetComponent<IHeroVisual>() : null;
                 _bodyRenderer = existingBody != null ? existingBody.GetComponent<Renderer>() : null;
                 _weaponSlashRenderer = transform.Find("Visual_SlashArc")?.GetComponent<Renderer>();
                 _auraRingRenderer = transform.Find("Visual_StanceAuraOrBurst")?.GetComponent<Renderer>();
@@ -720,7 +721,7 @@ namespace Miscast.Game
 
             Func<string, Color, Material> matFn = materialProvider ?? ((_, c) => SafeMaterialUtil.CreateRuntimeMaterial(c));
 
-            if (existingHero3D == null && existingBody == null)
+            if (existingHero == null && existingBody == null)
             {
                 GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 body.name = "Visual_RaglanTorso";
@@ -784,9 +785,9 @@ namespace Miscast.Game
             if (!Application.isPlaying) return;
 
             bool blinkIFrame = _postHitIFrameTimer > 0f && Mathf.FloorToInt(_postHitIFrameTimer * 20f) % 2 == 0;
-            if (_hero3DBridge != null)
+            if (_heroVisual != null)
             {
-                _hero3DBridge.SyncVisualState(_currentStance, _isDashing, blinkIFrame);
+                _heroVisual.SyncVisualState(_currentStance, _isDashing, blinkIFrame);
             }
             else if (_bodyRenderer != null)
             {
@@ -801,7 +802,7 @@ namespace Miscast.Game
 
             if (_weaponSlashRenderer != null)
             {
-                _weaponSlashRenderer.gameObject.SetActive(_slashVisualTimer > 0f);
+                _weaponSlashRenderer.gameObject.SetActive(_slashVisualTimer > 0f && (_heroVisual == null || !_heroVisual.DrawsSlash));
             }
 
             if (_wardRingRenderer != null)

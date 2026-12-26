@@ -1,0 +1,43 @@
+{
+  "characterId": "Enemy_Rootcrawler",
+  "cell": 240,
+  "pixelsPerUnit": 96,
+  "pivotX": 0.5,
+  "pivotY": 0.28,
+  "pitchDegrees": 38.0,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Enemy_Rootcrawler_Idle.png",
+      "columns": 10,
+      "fps": 10.0
+    },
+    {
+      "name": "Move",
+      "file": "Enemy_Rootcrawler_Move.png",
+      "columns": 16,
+      "fps": 30.0
+    },
+    {
+      "name": "Telegraph",
+      "file": "Enemy_Rootcrawler_Telegraph.png",
+      "columns": 8,
+      "fps": 30.0
+    },
+    {
+      "name": "Attack",
+      "file": "Enemy_Rootcrawler_Attack.png",
+      "columns": 15,
+      "fps": 30.0
+    },
+    {
+      "name": "Death",
+      "file": "Enemy_Rootcrawler_Death.png",
+      "columns": 14,
+      "fps": 30.0
+    }
+  ],
+  "contactFrame": 3,
+  "holdFrame": 6,
+  "height": 1.65
+}

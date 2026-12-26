@@ -1,554 +1,171 @@
 """
-Procedural Stylized 3D Enemy Builder: Enemy_Rootcrawler (MISCAST Biome 1 - Swarm)
-Design spec (docs/features/enemies/design.md):
-  - Anjing akar bertopeng porselen retak (twisted withered-root hound with cracked porcelain mask)
-  - Low, fast quadrupedal silhouette (~0.74m tall, ~1.20m long), facing -Y, grounded at Z=0.0
-  - Chiaroscuro 70/25/5 palette: deep charcoal bark & dark moss body, pale cracked porcelain mask focal point
-  - Full quadrupedal Armature + 5 NLA clips: Idle, Run, Telegraph, Attack, Death
+Enemy_Rootcrawler, Biome 1 swarm: a hound of twisted roots behind a cracked porcelain mask.
+
+enemies/design.md: small, fast silhouette. The pale mask is the focal point; the bared eye in the
+broken corner is the glow that announces the bite.
 """
 
-import math
 import os
-import bpy
-import bmesh
-from mathutils import Euler, Matrix, Vector
+import sys
 
-
-def srgb_hex_to_linear(hex_rgb, alpha=1.0):
-    clean = hex_rgb.strip().lstrip("#")
-    r = int(clean[0:2], 16) / 255.0
-    g = int(clean[2:4], 16) / 255.0
-    b = int(clean[4:6], 16) / 255.0
-
-    def ch(x):
-        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-
-    return (ch(r), ch(g), ch(b), alpha)
-
-
-def make_mat(name, hex_rgb, roughness=0.86, metallic=0.0, emission_strength=0.0):
-    mat = bpy.data.materials.new(name=name)
-    lin = srgb_hex_to_linear(hex_rgb, 1.0)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = lin
-        bsdf.inputs["Roughness"].default_value = roughness
-        bsdf.inputs["Metallic"].default_value = metallic
-        if emission_strength > 0.0 and "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = lin
-            bsdf.inputs["Emission Strength"].default_value = emission_strength
-    mat.diffuse_color = lin
-    return mat
-
-
-def add_lofted_tube(bm, rings, cap_start=True, cap_end=True, mat_index=0, seg=12):
-    ring_verts = []
-    for item in rings:
-        center, rx, ry = item[0], item[1], item[2]
-        rot = item[3] if len(item) > 3 and item[3] is not None else Euler((0, 0, 0), "XYZ")
-        rmat = rot.to_matrix()
-        verts = []
-        for i in range(seg):
-            ang = (2.0 * math.pi * i) / seg
-            local = Vector((math.cos(ang) * rx, math.sin(ang) * ry, 0.0))
-            verts.append(bm.verts.new(center + (rmat @ local)))
-        ring_verts.append(verts)
-
-    for r in range(len(ring_verts) - 1):
-        r0, r1 = ring_verts[r], ring_verts[r + 1]
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
-            f.material_index = mat_index
-
-    if cap_start:
-        c0 = sum((v.co for v in ring_verts[0]), Vector()) / seg
-        vc = bm.verts.new(c0)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[0][ni], ring_verts[0][i], vc))
-            f.material_index = mat_index
-
-    if cap_end:
-        c1 = sum((v.co for v in ring_verts[-1]), Vector()) / seg
-        vc = bm.verts.new(c1)
-        for i in range(seg):
-            ni = (i + 1) % seg
-            f = bm.faces.new((ring_verts[-1][i], ring_verts[-1][ni], vc))
-            f.material_index = mat_index
-
-
-def add_tapered_spike(bm, base, tip, r_base, mat_index=0, seg=6):
-    axis = tip - base
-    if axis.length < 1e-5:
-        return
-    rot = axis.normalized().to_track_quat("Z", "Y").to_euler()
-    rmat = rot.to_matrix()
-    ring0 = []
-    ring1 = []
-    mid = base.lerp(tip, 0.55)
-    for i in range(seg):
-        ang = (2.0 * math.pi * i) / seg
-        v0 = Vector((math.cos(ang) * r_base, math.sin(ang) * r_base * 0.78, 0.0))
-        v1 = Vector((math.cos(ang) * r_base * 0.42, math.sin(ang) * r_base * 0.34, 0.0))
-        ring0.append(bm.verts.new(base + (rmat @ v0)))
-        ring1.append(bm.verts.new(mid + (rmat @ v1)))
-    vt = bm.verts.new(tip)
-    for i in range(seg):
-        ni = (i + 1) % seg
-        f1 = bm.faces.new((ring0[i], ring0[ni], ring1[ni], ring1[i]))
-        f1.material_index = mat_index
-        f2 = bm.faces.new((ring1[i], ring1[ni], vt))
-        f2.material_index = mat_index
-
-
-def add_box(bm, center, size, rot_euler=None, mat_index=0):
-    res = bmesh.ops.create_cube(bm, size=1.0)
-    verts = res["verts"]
-    smat = Matrix.Diagonal((size[0], size[1], size[2], 1.0))
-    rmat = rot_euler.to_matrix().to_4x4() if rot_euler else Matrix.Identity(4)
-    tmat = Matrix.Translation(center)
-    bmesh.ops.transform(bm, matrix=tmat @ rmat @ smat, verts=verts)
-    for f in {f for v in verts for f in v.link_faces}:
-        f.material_index = mat_index
-    return verts
-
-
-def build_rootcrawler_mesh(mats, collection):
-    # Material indices:
-    # 0: dark_bark, 1: mid_bark, 2: dark_moss, 3: porcelain, 4: ink_crack, 5: eye_amber, 6: claws
-    bm = bmesh.new()
-
-    # 1. Twisted gnarled torso (pelvis at +Y=0.34 -> hunched chest at -Y=0.28)
-    torso_rot = Euler((math.radians(90), 0, 0), "XYZ")
-    torso_rings = [
-        (Vector((0.0, 0.40, 0.31)), 0.095, 0.088, torso_rot),
-        (Vector((0.0, 0.28, 0.36)), 0.138, 0.125, torso_rot),
-        (Vector((0.0, 0.10, 0.37)), 0.116, 0.108, torso_rot),
-        (Vector((0.0, -0.06, 0.40)), 0.135, 0.126, torso_rot),
-        (Vector((0.0, -0.22, 0.44)), 0.188, 0.172, torso_rot),
-        (Vector((0.0, -0.34, 0.45)), 0.165, 0.155, torso_rot),
-        (Vector((0.0, -0.43, 0.43)), 0.112, 0.105, torso_rot),
-    ]
-    add_lofted_tube(bm, torso_rings, cap_start=True, cap_end=True, mat_index=0, seg=14)
-
-    # Intertwined braided vine/root ribs hugging torso flanks (moss + mid bark)
-    for side in (-1.0, 1.0):
-        rib_rings = [
-            (Vector((side * 0.08, 0.28, 0.42)), 0.036, 0.030, torso_rot),
-            (Vector((side * 0.13, 0.08, 0.44)), 0.044, 0.034, torso_rot),
-            (Vector((side * 0.17, -0.14, 0.50)), 0.056, 0.044, torso_rot),
-            (Vector((side * 0.14, -0.33, 0.52)), 0.050, 0.040, torso_rot),
-        ]
-        add_lofted_tube(bm, rib_rings, cap_start=True, cap_end=True, mat_index=2, seg=10)
-
-        # Twisted shoulder root ridge
-        sh_rings = [
-            (Vector((side * 0.15, -0.18, 0.54)), 0.058, 0.042, Euler((math.radians(70), 0, side * 0.35), "XYZ")),
-            (Vector((side * 0.21, -0.24, 0.46)), 0.064, 0.048, Euler((math.radians(40), 0, side * 0.3), "XYZ")),
-            (Vector((side * 0.19, -0.26, 0.34)), 0.050, 0.042, Euler((0, 0, 0), "XYZ")),
-        ]
-        add_lofted_tube(bm, sh_rings, cap_start=True, cap_end=True, mat_index=1, seg=10)
-
-    # 2. Dorsal thorn/root crest along spine for fierce isometric silhouette
-    spine_spikes = [
-        (Vector((0.0, -0.26, 0.56)), Vector((0.0, -0.14, 0.74)), 0.046, 1),
-        (Vector((-0.07, -0.20, 0.55)), Vector((-0.14, -0.09, 0.69)), 0.034, 2),
-        (Vector((0.07, -0.20, 0.55)), Vector((0.14, -0.09, 0.69)), 0.034, 2),
-        (Vector((0.0, -0.08, 0.51)), Vector((0.0, 0.06, 0.66)), 0.038, 0),
-        (Vector((0.0, 0.10, 0.46)), Vector((0.0, 0.22, 0.58)), 0.032, 1),
-        (Vector((0.0, 0.26, 0.44)), Vector((0.0, 0.38, 0.53)), 0.028, 2),
-    ]
-    for base, tip, r, mi in spine_spikes:
-        add_tapered_spike(bm, base, tip, r, mat_index=mi, seg=6)
-
-    # 3. Whip-like root tail curving up behind pelvis (+Y)
-    tail_rings = [
-        (Vector((0.0, 0.38, 0.34)), 0.056, 0.050, Euler((math.radians(78), 0, 0), "XYZ")),
-        (Vector((0.0, 0.52, 0.38)), 0.042, 0.038, Euler((math.radians(65), 0, 0), "XYZ")),
-        (Vector((0.0, 0.66, 0.47)), 0.030, 0.028, Euler((math.radians(48), 0, 0), "XYZ")),
-        (Vector((0.0, 0.76, 0.59)), 0.018, 0.016, Euler((math.radians(35), 0, 0), "XYZ")),
-        (Vector((0.0, 0.80, 0.68)), 0.008, 0.008, Euler((math.radians(25), 0, 0), "XYZ")),
-    ]
-    add_lofted_tube(bm, tail_rings, cap_start=True, cap_end=True, mat_index=1, seg=8)
-    add_tapered_spike(bm, Vector((0.0, 0.60, 0.43)), Vector((0.0, 0.74, 0.48)), 0.022, mat_index=2, seg=5)
-
-    # 4. Four athletic hound root-legs grounded at Z=0.0
-    def add_leg(hip_pos, knee_pos, ankle_pos, paw_pos, is_front):
-        r_top = 0.064 if is_front else 0.072
-        r_mid = 0.044 if is_front else 0.046
-        r_low = 0.034
-        rings = [
-            (hip_pos, r_top, r_top * 0.92, None),
-            (hip_pos.lerp(knee_pos, 0.5), r_top * 0.80, r_top * 0.78, None),
-            (knee_pos, r_mid, r_mid * 0.95, None),
-            (ankle_pos, r_low, r_low * 0.95, None),
-            (Vector((paw_pos.x, paw_pos.y, 0.048)), 0.044, 0.052, None),
-            (Vector((paw_pos.x, paw_pos.y - 0.015, 0.000)), 0.048, 0.062, None),
-        ]
-        add_lofted_tube(bm, rings, cap_start=True, cap_end=True, mat_index=0, seg=10)
-        # 3 forward root claws touching Z=0.0
-        for c_off in (-0.028, 0.0, 0.028):
-            c_base = Vector((paw_pos.x + c_off, paw_pos.y - 0.045, 0.028))
-            c_tip = Vector((paw_pos.x + c_off * 1.15, paw_pos.y - 0.112, 0.003))
-            add_tapered_spike(bm, c_base, c_tip, 0.014, mat_index=6, seg=5)
-
-    for side in (-1.0, 1.0):
-        # Front legs (wide prowling stance)
-        add_leg(
-            Vector((side * 0.175, -0.26, 0.40)),
-            Vector((side * 0.205, -0.22, 0.22)),
-            Vector((side * 0.195, -0.28, 0.11)),
-            Vector((side * 0.195, -0.31, 0.0)),
-            is_front=True,
-        )
-        # Back legs (powerful coiled haunches)
-        add_leg(
-            Vector((side * 0.155, 0.28, 0.35)),
-            Vector((side * 0.185, 0.21, 0.22)),
-            Vector((side * 0.175, 0.34, 0.11)),
-            Vector((side * 0.175, 0.30, 0.0)),
-            is_front=False,
-        )
-
-    # 5. Dark wood skull/neck base behind the porcelain mask
-    neck_rings = [
-        (Vector((0.0, -0.36, 0.45)), 0.115, 0.105, Euler((math.radians(82), 0, 0), "XYZ")),
-        (Vector((0.0, -0.47, 0.47)), 0.105, 0.098, Euler((math.radians(86), 0, 0), "XYZ")),
-        (Vector((0.0, -0.56, 0.47)), 0.092, 0.088, Euler((math.radians(90), 0, 0), "XYZ")),
-    ]
-    add_lofted_tube(bm, neck_rings, cap_start=True, cap_end=True, mat_index=0, seg=12)
-
-    # Lower wooden fang jaw
-    jaw_rings = [
-        (Vector((0.0, -0.48, 0.39)), 0.072, 0.036, Euler((math.radians(92), 0, 0), "XYZ")),
-        (Vector((0.0, -0.60, 0.37)), 0.048, 0.026, Euler((math.radians(92), 0, 0), "XYZ")),
-        (Vector((0.0, -0.67, 0.37)), 0.022, 0.014, Euler((math.radians(92), 0, 0), "XYZ")),
-    ]
-    add_lofted_tube(bm, jaw_rings, cap_start=True, cap_end=True, mat_index=1, seg=8)
-
-    # Create smooth subdivided body mesh first
-    body_mesh = bpy.data.meshes.new("Rootcrawler_BodyTmp")
-    bm.normal_update()
-    bm.to_mesh(body_mesh)
-    bm.free()
-    for poly in body_mesh.polygons:
-        poly.use_smooth = True
-
-    body_obj = bpy.data.objects.new("Enemy_Rootcrawler", body_mesh)
-    collection.objects.link(body_obj)
-    for key in ("dark_bark", "mid_bark", "dark_moss", "porcelain", "ink_crack", "eye_amber", "claws"):
-        body_obj.data.materials.append(mats[key])
-
-    sub = body_obj.modifiers.new(name="Subsurf", type="SUBSURF")
-    sub.levels = 1
-    sub.render_levels = 1
-    bpy.context.view_layer.objects.active = body_obj
-    bpy.ops.object.modifier_apply(modifier="Subsurf")
-
-    # 6. Crisp hard-surface CRACKED PORCELAIN MASK merged after Subsurf so facets & ink cracks stay razor sharp!
-    bm_m = bmesh.new()
-    # Sculpted curved kitsune-hound porcelain faceplate facing -Y
-    mask_rings = [
-        (Vector((0.0, -0.51, 0.49)), 0.135, 0.132, Euler((math.radians(78), 0, 0), "XYZ")),
-        (Vector((0.0, -0.58, 0.48)), 0.128, 0.124, Euler((math.radians(82), 0, 0), "XYZ")),
-        (Vector((0.0, -0.65, 0.46)), 0.088, 0.084, Euler((math.radians(88), 0, 0), "XYZ")),
-        (Vector((0.0, -0.71, 0.44)), 0.044, 0.042, Euler((math.radians(90), 0, 0), "XYZ")),
-    ]
-    add_lofted_tube(bm_m, mask_rings, cap_start=True, cap_end=True, mat_index=3, seg=10)
-
-    # Tall pointed porcelain ear-fins sweeping back for unmistakable silhouette!
-    for side in (-1.0, 1.0):
-        add_tapered_spike(
-            bm_m,
-            Vector((side * 0.088, -0.52, 0.56)),
-            Vector((side * 0.155, -0.40, 0.75)),
-            0.044,
-            mat_index=3,
-            seg=5,
-        )
-        # Dark eye hollow + glowing amber slit on mask
-        add_box(
-            bm_m,
-            Vector((side * 0.056, -0.648, 0.502)),
-            (0.042, 0.022, 0.026),
-            Euler((0.0, side * math.radians(-18), side * math.radians(22)), "XYZ"),
-            mat_index=4,
-        )
-        add_box(
-            bm_m,
-            Vector((side * 0.056, -0.657, 0.502)),
-            (0.028, 0.012, 0.012),
-            Euler((0.0, side * math.radians(-18), side * math.radians(22)), "XYZ"),
-            mat_index=5,
-        )
-        # Upper porcelain fang tips
-        add_tapered_spike(
-            bm_m,
-            Vector((side * 0.036, -0.65, 0.42)),
-            Vector((side * 0.038, -0.67, 0.36)),
-            0.012,
-            mat_index=6,
-            seg=4,
-        )
-
-    # Dramatic ink cracks across porcelain forehead & cheek (visible even at isometric distance)
-    crack_segs = [
-        (Vector((0.018, -0.605, 0.565)), (0.012, 0.018, 0.075), Euler((0.2, 0.32, 0.0), "XYZ")),
-        (Vector((-0.010, -0.630, 0.525)), (0.010, 0.016, 0.060), Euler((0.15, -0.45, 0.0), "XYZ")),
-        (Vector((-0.058, -0.620, 0.455)), (0.010, 0.016, 0.065), Euler((0.0, 0.58, 0.25), "XYZ")),
-    ]
-    for cpos, csz, crot in crack_segs:
-        add_box(bm_m, cpos, csz, crot, mat_index=4)
-
-    bm_m.normal_update()
-    bm_merged = bmesh.new()
-    bm_merged.from_mesh(body_obj.data)
-    bm_mask_tmp = bpy.data.meshes.new("Rootcrawler_MaskTmp")
-    bm_m.to_mesh(bm_mask_tmp)
-    bm_m.free()
-    bm_merged.from_mesh(bm_mask_tmp)
-    bpy.data.meshes.remove(bm_mask_tmp)
-    bm_merged.normal_update()
-    bm_merged.to_mesh(body_obj.data)
-    bm_merged.free()
-
-    return body_obj
-
-
-def build_armature_and_skin(mesh_obj, collection):
-    arm_data = bpy.data.armatures.new("RootcrawlerRig_Data")
-    arm_obj = bpy.data.objects.new("Enemy_Rootcrawler_Rig", arm_data)
-    collection.objects.link(arm_obj)
-    bpy.context.view_layer.objects.active = arm_obj
-    bpy.ops.object.mode_set(mode="EDIT")
-
-    eb = arm_data.edit_bones
-
-    def add_bone(name, head, tail, parent=None, connect=False):
-        b = eb.new(name)
-        b.head = Vector(head)
-        b.tail = Vector(tail)
-        if parent:
-            b.parent = eb[parent]
-            b.use_connect = connect
-        return b
-
-    add_bone("Root", (0, 0, 0), (0, 0, 0.16))
-    add_bone("Pelvis", (0, 0.28, 0.36), (0, 0.06, 0.38), "Root")
-    add_bone("Spine", (0, 0.06, 0.38), (0, -0.22, 0.44), "Pelvis", True)
-    add_bone("Chest", (0, -0.22, 0.44), (0, -0.40, 0.46), "Spine", True)
-    add_bone("Head", (0, -0.40, 0.46), (0, -0.70, 0.47), "Chest", True)
-
-    add_bone("Tail1", (0, 0.36, 0.35), (0, 0.58, 0.43), "Pelvis")
-    add_bone("Tail2", (0, 0.58, 0.43), (0, 0.78, 0.64), "Tail1", True)
-
-    for tag, s in (("L", 1.0), ("R", -1.0)):
-        add_bone(f"LegF_Upper.{tag}", (s * 0.175, -0.26, 0.40), (s * 0.205, -0.22, 0.21), "Chest")
-        add_bone(f"LegF_Lower.{tag}", (s * 0.205, -0.22, 0.21), (s * 0.195, -0.31, 0.01), f"LegF_Upper.{tag}", True)
-        add_bone(f"LegB_Upper.{tag}", (s * 0.155, 0.28, 0.35), (s * 0.185, 0.22, 0.20), "Pelvis")
-        add_bone(f"LegB_Lower.{tag}", (s * 0.185, 0.22, 0.20), (s * 0.175, 0.30, 0.01), f"LegB_Upper.{tag}", True)
-
-    bpy.ops.object.mode_set(mode="OBJECT")
-
-    mesh_obj.parent = arm_obj
-    mod = mesh_obj.modifiers.new(name="Armature", type="ARMATURE")
-    mod.object = arm_obj
-
-    deform_bones = [b.name for b in arm_obj.data.bones if b.name != "Root"]
-    vgroups = {bn: mesh_obj.vertex_groups.new(name=bn) for bn in deform_bones}
-
-    def seg_dist(p, a, b):
-        ab = b - a
-        t = max(0.0, min(1.0, (p - a).dot(ab) / max(1e-6, ab.length_squared)))
-        return (p - (a + ab * t)).length
-
-    bones = arm_obj.data.bones
-    for v in mesh_obj.data.vertices:
-        co = v.co
-        # Keep porcelain mask rigidly attached to Head so it never warps
-        if co.y <= -0.45 and co.z >= 0.30:
-            vgroups["Head"].add([v.index], 1.0, "REPLACE")
-            continue
-        weights = []
-        for bn in deform_bones:
-            if bn == "Head":
-                continue
-            b = bones[bn]
-            d = seg_dist(co, b.head_local, b.tail_local)
-            w = 1.0 / ((d + 0.04) ** 3.2)
-            weights.append((w, bn))
-        weights.sort(reverse=True)
-        top = weights[:2]
-        tot = sum(w for w, _ in top)
-        for w, bn in top:
-            vgroups[bn].add([v.index], w / tot, "REPLACE")
-
-    return arm_obj
-
-
-def set_pose_rot(arm_obj, bname, deg_xyz):
-    pb = arm_obj.pose.bones[bname]
-    pb.rotation_mode = "XYZ"
-    pb.rotation_euler = Euler([math.radians(d) for d in deg_xyz], "XYZ")
-
-
-def set_pose_loc(arm_obj, bname, loc_xyz):
-    arm_obj.pose.bones[bname].location = Vector(loc_xyz)
-
-
-def reset_pose(arm_obj):
-    for pb in arm_obj.pose.bones:
-        pb.rotation_mode = "XYZ"
-        pb.location = Vector((0, 0, 0))
-        pb.rotation_euler = Euler((0, 0, 0), "XYZ")
-
-
-def key_all(arm_obj, frame):
-    for pb in arm_obj.pose.bones:
-        pb.keyframe_insert(data_path="location", frame=frame)
-        pb.keyframe_insert(data_path="rotation_euler", frame=frame)
-
-
-def build_animations(arm_obj):
-    arm_obj.animation_data_create()
-
-    def create_clip(name, fn):
-        act = bpy.data.actions.new(name=name)
-        act.use_fake_user = True
-        arm_obj.animation_data.action = act
-        reset_pose(arm_obj)
-        fn()
-        track = arm_obj.animation_data.nla_tracks.new()
-        track.name = name
-        end_f = int(max(act.frame_range[1], 2))
-        strip = track.strips.new(name, 1, act)
-        strip.action_frame_start = 1
-        strip.action_frame_end = end_f
-        track.mute = True
-
-    def anim_idle():
-        for f, bob, head_p, tail_y in ((1, 0.0, 0.0, -8), (16, -0.022, 6.0, 10), (31, 0.0, 0.0, -8)):
-            reset_pose(arm_obj)
-            set_pose_loc(arm_obj, "Pelvis", (0, 0, bob))
-            set_pose_rot(arm_obj, "Chest", (bob * 120, 0, 0))
-            set_pose_rot(arm_obj, "Head", (head_p, 0, 4 if f == 16 else -4))
-            set_pose_rot(arm_obj, "Tail1", (6, 0, tail_y))
-            set_pose_rot(arm_obj, "Tail2", (8, 0, tail_y * 1.3))
-            key_all(arm_obj, f)
-
-    def anim_run():
-        # Fast bounding hound gallop (16 frames loop at 30 fps)
-        frames = [
-            (1,  0.03, -14,  38, -28, -32,  26),
-            (5, -0.04,  10, -24,  28,  34, -22),
-            (9,  0.04,  16, -34,  18,  26, -30),
-            (13,-0.03, -10,  28, -18, -26,  20),
-            (17, 0.03, -14,  38, -28, -32,  26),
-        ]
-        for f, bob, spine_x, lf, rf, lb, rb in frames:
-            reset_pose(arm_obj)
-            set_pose_loc(arm_obj, "Pelvis", (0, 0, bob))
-            set_pose_rot(arm_obj, "Spine", (spine_x, 0, 0))
-            set_pose_rot(arm_obj, "Head", (-spine_x * 0.7, 0, 0))
-            set_pose_rot(arm_obj, "LegF_Upper.L", (lf, 0, 0))
-            set_pose_rot(arm_obj, "LegF_Upper.R", (rf, 0, 0))
-            set_pose_rot(arm_obj, "LegB_Upper.L", (lb, 0, 0))
-            set_pose_rot(arm_obj, "LegB_Upper.R", (rb, 0, 0))
-            set_pose_rot(arm_obj, "Tail1", (-spine_x * 0.8, 0, 0))
-            key_all(arm_obj, f)
-
-    def anim_telegraph():
-        # Coiled low ambush crouch (0.45s = ~14 frames)
-        reset_pose(arm_obj)
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose_loc(arm_obj, "Pelvis", (0, 0.09, -0.10))
-        set_pose_rot(arm_obj, "Spine", (-18, 0, 0))
-        set_pose_rot(arm_obj, "Chest", (-12, 0, 0))
-        set_pose_rot(arm_obj, "Head", (24, 0, 0))
-        set_pose_rot(arm_obj, "LegF_Upper.L", (-32, 0, 12))
-        set_pose_rot(arm_obj, "LegF_Upper.R", (-32, 0, -12))
-        set_pose_rot(arm_obj, "LegB_Upper.L", (44, 0, 0))
-        set_pose_rot(arm_obj, "LegB_Upper.R", (44, 0, 0))
-        set_pose_rot(arm_obj, "Tail1", (32, 0, 0))
-        key_all(arm_obj, 8)
-        key_all(arm_obj, 14)
-
-    def anim_attack():
-        # Explosive forward pounce lunge (15 frames)
-        reset_pose(arm_obj)
-        set_pose_loc(arm_obj, "Pelvis", (0, 0.08, -0.09))
-        set_pose_rot(arm_obj, "Spine", (-16, 0, 0))
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose_loc(arm_obj, "Pelvis", (0, -0.22, 0.14))
-        set_pose_rot(arm_obj, "Spine", (22, 0, 0))
-        set_pose_rot(arm_obj, "Head", (-12, 0, 0))
-        set_pose_rot(arm_obj, "LegF_Upper.L", (54, 0, 0))
-        set_pose_rot(arm_obj, "LegF_Upper.R", (54, 0, 0))
-        set_pose_rot(arm_obj, "LegB_Upper.L", (-48, 0, 0))
-        set_pose_rot(arm_obj, "LegB_Upper.R", (-48, 0, 0))
-        set_pose_rot(arm_obj, "Tail1", (-22, 0, 0))
-        key_all(arm_obj, 6)
-
-        reset_pose(arm_obj)
-        key_all(arm_obj, 15)
-
-    def anim_death():
-        reset_pose(arm_obj)
-        key_all(arm_obj, 1)
-
-        reset_pose(arm_obj)
-        set_pose_loc(arm_obj, "Pelvis", (0, 0.04, -0.24))
-        set_pose_rot(arm_obj, "Pelvis", (10, 78, 12))
-        set_pose_rot(arm_obj, "Spine", (18, 0, -12))
-        set_pose_rot(arm_obj, "Head", (-22, 16, 0))
-        set_pose_rot(arm_obj, "LegF_Upper.L", (36, 0, 22))
-        set_pose_rot(arm_obj, "LegF_Upper.R", (-24, 0, -18))
-        set_pose_rot(arm_obj, "LegB_Upper.L", (28, 0, 15))
-        set_pose_rot(arm_obj, "LegB_Upper.R", (-30, 0, -15))
-        key_all(arm_obj, 14)
-
-    create_clip("Rootcrawler_Idle", anim_idle)
-    create_clip("Rootcrawler_Run", anim_run)
-    create_clip("Rootcrawler_Telegraph", anim_telegraph)
-    create_clip("Rootcrawler_Attack", anim_attack)
-    create_clip("Rootcrawler_Death", anim_death)
-
-    reset_pose(arm_obj)
-    arm_obj.animation_data.action = None
-    for t in arm_obj.animation_data.nla_tracks:
-        t.mute = False
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from miscast_model_kit import *  # noqa: E402,F403
 
 
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.render.fps = 30
-    scene.unit_settings.system = "METRIC"
-    scene.unit_settings.scale_length = 1.0
+    m = Model("Enemy_Rootcrawler", 0.8)
+    M = m.material
+    M("bark", "Mat_Rootcrawler_DarkBark", "#3A2E26")
+    M("mid", "Mat_Rootcrawler_MidBark", "#5C4837")
+    M("mask", "Mat_Rootcrawler_PorcelainMask", "#D9D0BE", rough=0.35)
+    M("ink", "Mat_Rootcrawler_InkCrack", "#14151A")
+    M("moss", "Mat_Rootcrawler_Moss", "#4C5B34")
+    M("claw", "Mat_Rootcrawler_Claws", "#A8987C")
+    M("glow", "Mat_Rootcrawler_EyeGlow", "#B9F03C", glow=4)
 
-    col = bpy.data.collections.new("MISCAST_Enemy_Rootcrawler")
-    scene.collection.children.link(col)
-
-    mats = {
-        "dark_bark": make_mat("Mat_Rootcrawler_DarkBark", "#211C17", roughness=0.92),
-        "mid_bark": make_mat("Mat_Rootcrawler_MidBark", "#433629", roughness=0.88),
-        "dark_moss": make_mat("Mat_Rootcrawler_Moss", "#2E472A", roughness=0.88),
-        "porcelain": make_mat("Mat_Rootcrawler_PorcelainMask", "#E4DFD2", roughness=0.42),
-        "ink_crack": make_mat("Mat_Rootcrawler_InkCrack", "#14161B", roughness=0.86),
-        "eye_amber": make_mat("Mat_Rootcrawler_EyeGlow", "#F2A93B", roughness=0.25, emission_strength=2.2),
-        "claws": make_mat("Mat_Rootcrawler_Claws", "#BDB5A2", roughness=0.58),
+    b = {
+        "Root": ((0, 0, 0), (0, 0, 0.15), None),
+        "Hips": ((0, 0.30, 0.50), (0, 0.08, 0.52), "Root"),
+        "Chest": ((0, 0.08, 0.52), (0, -0.22, 0.54), "Hips"),
+        "Neck": ((0, -0.22, 0.56), (0, -0.40, 0.68), "Chest"),
+        "Head": ((0, -0.40, 0.68), (0, -0.74, 0.60), "Neck"),
+        "Jaw": ((0, -0.44, 0.60), (0, -0.68, 0.51), "Head"),
+        "Tail1": ((0, 0.33, 0.52), (0, 0.56, 0.62), "Hips"),
+        "Tail2": ((0, 0.56, 0.62), (0, 0.80, 0.86), "Tail1"),
     }
+    for t, s in (("L", 1), ("R", -1)):
+        b[f"FrontUp.{t}"] = ((s * 0.12, -0.17, 0.50), (s * 0.17, -0.10, 0.27), "Chest")
+        b[f"FrontLow.{t}"] = ((s * 0.17, -0.10, 0.27), (s * 0.18, -0.20, 0.03), f"FrontUp.{t}")
+        b[f"HindUp.{t}"] = ((s * 0.10, 0.28, 0.48), (s * 0.16, 0.20, 0.27), "Hips")
+        b[f"HindLow.{t}"] = ((s * 0.16, 0.20, 0.27), (s * 0.165, 0.32, 0.03), f"HindUp.{t}")
+    m.rig(b)
 
-    mesh_obj = build_rootcrawler_mesh(mats, col)
-    arm_obj = build_armature_and_skin(mesh_obj, col)
-    build_animations(arm_obj)
-    print("BUILD_ROOTCRAWLER_OK")
+    spine = ["Hips", "Chest", "Neck"]
+    core_ = tube([(0, 0.35, 0.50), (0, 0.18, 0.49), (0, -0.02, 0.50), (0, -0.20, 0.51), (0, -0.33, 0.61), (0, -0.43, 0.68)],
+                 [(0.075, 0.080), (0.078, 0.082), (0.112, 0.130), (0.132, 0.152), (0.090, 0.100), (0.070, 0.074)], up=(0, 0, 1))
+    m.add(fuse(core_ + ball((0.10, -0.17, 0.51), (0.07, 0.10, 0.12)).both() + ball((0.08, 0.27, 0.49), (0.07, 0.10, 0.10)).both(), 0.014, 3, 1300), "bark", spine)
+
+    # Root cords winding around the ribcage: the hollow gaps read as ribs in ink.
+    for i in range(7):
+        ph = i * 2 * math.pi / 7
+        pts, rr = [], []
+        for k in range(9):
+            u = k / 8
+            y = 0.36 - 0.78 * u
+            swell = 0.085 + 0.065 * math.sin(math.pi * min(1, max(0, (u - 0.12) / 0.78)))
+            a = ph + u * 3.3
+            zc = 0.50 + (0.18 * max(0, (u - 0.72) / 0.28) ** 1.2)
+            pts.append((math.cos(a) * swell, y, zc + math.sin(a) * swell * 1.12))
+            rr.append(0.012 + 0.016 * math.sin(math.pi * u) + 0.003 * (i % 3))
+        m.add(tube(pts, rr, seg=6, sub=2), "mid" if i % 2 else "bark", spine)
+
+    for fr in (True, False):
+        up, lo = ("FrontUp.L", "FrontLow.L") if fr else ("HindUp.L", "HindLow.L")
+        if fr:
+            path = [(0.10, -0.17, 0.55), (0.150, -0.150, 0.41), (0.172, -0.095, 0.27), (0.178, -0.150, 0.13), (0.180, -0.200, 0.045)]
+            r = [0.062, 0.056, 0.034, 0.028, 0.036]
+        else:
+            path = [(0.08, 0.28, 0.53), (0.150, 0.235, 0.40), (0.160, 0.195, 0.28), (0.163, 0.325, 0.16), (0.165, 0.300, 0.045)]
+            r = [0.070, 0.066, 0.038, 0.026, 0.034]
+        toes = Geo()
+        fx, fy = path[-1][0], path[-1][1]
+        for a in (-38, 0, 36):
+            d = rot_deg(0, 0, a) @ V((0, -1, 0))
+            e = V((fx, fy, 0.038)) + d * 0.060
+            toes = toes + tube([(fx, fy, 0.045), tuple(e), tuple(e + d * 0.030 + V((0, 0, -0.018)))], [0.022, 0.020, 0.014], seg=7, sub=2)
+            m.mirror_add(tube([tuple(e + d * 0.018), tuple(e + d * 0.055 + V((0, 0, -0.012))), tuple(e + d * 0.085 + V((0, 0, -0.032)))],
+                              [0.013, 0.010, 0.002], seg=6, sub=2), "claw", lo)
+        m.mirror_add(fuse(tube(path, r, seg=10) + toes, 0.011, 2, 620), "bark", [up, lo])
+        wrap = []
+        for k in range(8):
+            u = k / 7
+            q = spline(path, 7)[int(u * 24)]
+            a = u * 9 + (0 if fr else 1.6)
+            w = r[min(3, int(u * 4))] + 0.004
+            wrap.append((q[0] + math.cos(a) * w, q[1] + math.sin(a) * w, q[2]))
+        m.mirror_add(tube(wrap, [0.010, 0.014, 0.014, 0.012, 0.011, 0.010, 0.009, 0.005], seg=6, sub=2), "mid", [up, lo])
+
+    for i, (dx, dz, l) in enumerate(((0, 0, 1.0), (0.05, 0.02, 0.8), (-0.05, -0.02, 0.72))):
+        m.add(tube([(dx * .4, 0.32, 0.52), (dx, 0.32 + 0.20 * l, 0.58 + dz), (dx * 1.6, 0.32 + 0.38 * l, 0.72 + dz), (dx * 0.6, 0.32 + 0.54 * l, 0.93 * (0.75 + .25 * l))],
+                   [0.036, 0.026, 0.017, 0.003], seg=7), "bark" if i else "mid", ["Tail1", "Tail2"])
+
+    # Hackles: broken root spikes leaning back along the spine.
+    for i, (y, z, h) in enumerate(((-0.28, 0.72, 0.17), (-0.17, 0.685, 0.21), (-0.05, 0.655, 0.18), (0.08, 0.61, 0.13), (0.20, 0.585, 0.09))):
+        for s in ((-1, 1) if i % 2 else (0.25,)):
+            m.add(tube([(s * 0.035, y, z - 0.05), (s * 0.055, y + 0.05, z + h * 0.45), (s * 0.065, y + 0.14, z + h)], [0.026, 0.016, 0.002], seg=6, sub=3), "mid" if i % 2 else "bark", spine)
+    for x, y, z, r in ((0.05, -0.12, 0.665, 0.055), (-0.06, 0.02, 0.625, 0.050), (0.03, 0.17, 0.580, 0.045)):
+        m.add(ball((x, y, z), (r * 1.25, r * 1.5, r * 0.5), (0, x * 300, 0), 9, 6), "moss", spine, flat=True)
+
+    # Head: dark root muzzle with a hinged jaw, porcelain shell worn over it.
+    skull = join([ball((0, -0.47, 0.675), (0.082, 0.105, 0.085)), tube([(0, -0.46, 0.655), (0, -0.60, 0.625), (0, -0.70, 0.600)], [0.070, 0.050, 0.036])])
+    m.add(fuse(skull, 0.011, 2, 500), "bark", "Head")
+    m.add(fuse(tube([(0, -0.44, 0.600), (0, -0.56, 0.553), (0, -0.675, 0.545)], [(0.056, 0.030), (0.042, 0.022), (0.026, 0.016)], up=(0, 0, 1)), 0.009, 2, 350), "bark", "Jaw")
+    for s in (1, -1):
+        for k in range(4):
+            y = -0.545 - k * 0.040
+            x = s * (0.041 - k * 0.006)
+            m.add(tube([(x, y, 0.565), (x * 1.08, y - 0.006, 0.590), (x, y - 0.010, 0.617)], [0.008, 0.006, 0.001], seg=5, sub=2), "claw", "Jaw", ao=0.4)
+
+    shell = join([
+        ball((0, -0.500, 0.700), (0.108, 0.082, 0.098), (24, 0, 0)),
+        tube([(0, -0.52, 0.690), (0, -0.64, 0.650), (0, -0.745, 0.615)], [(0.078, 0.062), (0.056, 0.045), (0.034, 0.030)], up=(0, 0, 1)),
+        ball((0.062, -0.530, 0.660), (0.050, 0.062, 0.048)).both(),
+        tube([(0, -0.475, 0.790), (0, -0.580, 0.735), (0, -0.700, 0.660)], [0.014, 0.018, 0.012], seg=8),
+    ])
+    hollow = ball((0, -0.445, 0.655), (0.100, 0.085, 0.100)) + tube([(0, -0.40, 0.605), (0, -0.60, 0.590), (0, -0.76, 0.560)], [(0.085, 0.050), (0.056, 0.036), (0.036, 0.030)], up=(0, 0, 1))
+    chip = box((0.102, -0.545, 0.765), (0.095, 0.17, 0.095), (18, 34, 22))
+    mask = fuse(shell, 0.0085, 2, 2600, carve=hollow + chip)
+    m.add(mask, "mask", "Head", ao=0.7)
+    sf = Surface(mask)
+    m.mirror_add(blade([(0.060, -0.455, 0.765), (0.098, -0.425, 0.860), (0.112, -0.380, 0.965)], [0.032, 0.034, 0.002], normal=(-0.25, -1, 0.2), thick=0.016, cup=0.55), "mask", "Head", ao=0.5)
+    m.mirror_add(blade([(0.066, -0.463, 0.785), (0.097, -0.437, 0.855), (0.107, -0.398, 0.920)], [0.015, 0.018, 0.002], normal=(-0.25, -1, 0.2), thick=0.012, cup=0.3), "ink", "Head", ao=0)
+    for s in (1, -1):
+        eye = [(s * 0.020, -3, 0.698), (s * 0.044, -3, 0.722), (s * 0.074, -3, 0.735)]
+        m.add(sf.line(eye, [0.006, 0.015, 0.004], lift=0.001, seg=7, flat=0.45), "ink", "Head", ao=0)
+        m.add(sf.line([(p[0], p[1], p[2] + 0.001) for p in eye], [0.002, 0.0075, 0.001], lift=0.0055, seg=6, flat=0.6), "glow", "Head", ao=0)
+    m.add(ball((0.062, -0.520, 0.742), (0.024, 0.020, 0.024), seg=10, rings=7), "glow", "Head", ao=0)
+    m.add(ball((0, -0.772, 0.624), (0.019, 0.014, 0.014), seg=9, rings=6), "ink", "Head", ao=0)
+    for pts, r in (
+        ([(0.040, -3, 0.735), (0.022, -3, 0.752), (0.028, -3, 0.775), (0.004, -3, 0.792)], [0.0045, 0.003, 0.003, 0.001]),
+        ([(0.022, -3, 0.752), (-0.004, -3, 0.745), (-0.014, -3, 0.722), (-0.030, -3, 0.716)], [0.003, 0.0026, 0.002, 0.0008]),
+        ([(-0.074, -3, 0.700), (-0.056, -3, 0.682), (-0.062, -3, 0.660), (-0.040, -3, 0.640)], [0.0035, 0.003, 0.0022, 0.0008]),
+        ([(-0.045, -3, 0.778), (-0.040, -3, 0.758), (-0.052, -3, 0.745)], [0.0032, 0.0024, 0.0008]),
+        ([(0.050, -3, 0.690), (0.038, -3, 0.668), (0.046, -3, 0.650)], [0.003, 0.0022, 0.0008]),
+    ):
+        m.add(sf.line(pts, r, lift=0.0005), "ink", "Head", ao=0)
+    m.build()
+
+    # ------------------------------------------------------------ clips
+    def pose(**k):
+        return {a.replace("_", "."): v for a, v in k.items()}
+    st = pose(Head=(4, 0, 0), Tail1=(8, 0, 0))
+    m.clip("Rootcrawler_Idle", {1: st, 9: pose(Chest=(2, 0, 3), Head=(8, 6, 12), Tail1=(4, 0, 14), Tail2=(0, 0, 16), Jaw=(6, 0, 0)),
+                                16: pose(Hips=dict(l=(0, 0, -0.014)), Head=(10, 0, 0), Tail1=(8, 0, 0)),
+                                24: pose(Chest=(2, 0, -3), Head=(8, -6, -12), Tail1=(4, 0, -14), Tail2=(0, 0, -16)), 31: st})
+
+    def gallop(q):
+        s, c = math.sin(q), math.cos(q)
+        s2, c2 = math.sin(q + 0.6), math.cos(q + 0.6)
+        return pose(Hips=dict(l=(0, 0, 0.035 * c), r=(11 * s, 0, 0)), Chest=(-17 * s, 0, 0), Neck=(8 * s, 0, 0), Head=(6 - 5 * s, 0, 0),
+                    FrontUp_L=(-46 * s, 0, 0), FrontLow_L=(28 * max(0, c), 0, 0), FrontUp_R=(-46 * s2, 0, 0), FrontLow_R=(28 * max(0, c2), 0, 0),
+                    HindUp_L=(44 * s, 0, 0), HindLow_L=(-24 * max(0, -c), 0, 0), HindUp_R=(44 * s2, 0, 0), HindLow_R=(-24 * max(0, -c2), 0, 0),
+                    Tail1=(-14 * s, 0, 0), Tail2=(-14 * s2, 0, 0), Jaw=(9, 0, 0))
+    m.clip("Rootcrawler_Run", {1 + 2 * i: gallop(i * math.pi / 4) for i in range(9)})
+
+    coil = pose(Hips=dict(l=(0, 0.10, -0.06), r=(-9, 0, 0)), Chest=(17, 0, 0), Neck=(-14, 0, 0), Head=(-10, 0, 0), Jaw=(34, 0, 0),
+                FrontUp_L=(-34, 0, 0), FrontLow_L=(16, 0, 0), FrontUp_R=(-34, 0, 0), FrontLow_R=(16, 0, 0),
+                HindUp_L=(-22, 0, 0), HindLow_L=(26, 0, 0), HindUp_R=(-22, 0, 0), HindLow_R=(26, 0, 0), Tail1=(-34, 0, 0), Tail2=(-26, 0, 0))
+    lunge = pose(Hips=dict(l=(0, -0.26, 0.10), r=(-15, 0, 0)), Chest=(-6, 0, 0), Neck=(16, 0, 0), Head=(2, 0, 0), Jaw=(44, 0, 0),
+                 FrontUp_L=(-62, 0, 0), FrontLow_L=(-10, 0, 0), FrontUp_R=(-54, 0, 0), FrontLow_R=(-10, 0, 0),
+                 HindUp_L=(52, 0, 0), HindLow_L=(16, 0, 0), HindUp_R=(46, 0, 0), HindLow_R=(16, 0, 0), Tail1=(24, 0, 0), Tail2=(10, 0, 0))
+    bite = dict(lunge, Jaw=(-4, 0, 0), Neck=(26, 0, 0), Hips=dict(l=(0, -0.30, 0.01), r=(5, 0, 0)))
+    m.clip("Rootcrawler_Telegraph", {1: st, 8: coil, 14: coil})
+    m.clip("Rootcrawler_Attack", {1: coil, 4: lunge, 7: bite, 15: st})
+    fall = pose(Hips=dict(l=(0, 0.02, -0.33), r=(0, 82, 0)), Neck=(18, 0, 0), Head=(14, 14, 0), Jaw=(26, 0, 0), Tail1=(26, 0, 0), Tail2=(16, 0, 0),
+                FrontUp_L=(-34, 0, 0), FrontUp_R=(-14, 0, 0), HindUp_L=(26, 0, 0), HindUp_R=(8, 0, 0), FrontLow_L=(44, 0, 0), HindLow_L=(-34, 0, 0))
+    m.clip("Rootcrawler_Death", {1: st, 5: pose(Hips=dict(l=(0, 0.06, 0.05), r=(-12, 22, 0)), Head=(-24, 0, 14), Jaw=(36, 0, 0)), 11: fall, 14: fall})
+
+    m.finish(stage=1.85, poses=[("Rootcrawler_Run", 3, -90, 8), ("Rootcrawler_Run", 7, -90, 8), ("Rootcrawler_Telegraph", 14), ("Rootcrawler_Attack", 4)])
 
 
-if __name__ == "__main__":
-    main()
+main()

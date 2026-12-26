@@ -1086,6 +1086,7 @@ def cmd_export_unity_fbx(params: Dict[str, Any]) -> Dict[str, Any]:
                 axis_up="Y",
                 use_mesh_modifiers=True,
                 mesh_smooth_type="FACE",
+                colors_type="LINEAR",  # painted vertex colours are linear multipliers in the sumi shader
                 add_leaf_bones=False,
                 bake_anim=has_anim,
                 bake_anim_use_all_bones=has_anim,
