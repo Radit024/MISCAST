@@ -1,0 +1,78 @@
+{
+  "assetName": "Enemy_Rootcrawler",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Enemy_Rootcrawler.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Enemy_Rootcrawler.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Enemy_Rootcrawler.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-11-27T16:58:46.137538+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "Rootcrawler_Idle",
+      "action": "Rootcrawler_Idle",
+      "frameStart": 1,
+      "frameEnd": 31,
+      "muted": false
+    },
+    {
+      "track": "Rootcrawler_Run",
+      "action": "Rootcrawler_Run",
+      "frameStart": 1,
+      "frameEnd": 17,
+      "muted": false
+    },
+    {
+      "track": "Rootcrawler_Telegraph",
+      "action": "Rootcrawler_Telegraph",
+      "frameStart": 1,
+      "frameEnd": 14,
+      "muted": false
+    },
+    {
+      "track": "Rootcrawler_Attack",
+      "action": "Rootcrawler_Attack",
+      "frameStart": 1,
+      "frameEnd": 15,
+      "muted": false
+    },
+    {
+      "track": "Rootcrawler_Death",
+      "action": "Rootcrawler_Death",
+      "frameStart": 1,
+      "frameEnd": 14,
+      "muted": false
+    }
+  ],
+  "materials": [
+    "Mat_Rootcrawler_Claws",
+    "Mat_Rootcrawler_DarkBark",
+    "Mat_Rootcrawler_EyeGlow",
+    "Mat_Rootcrawler_InkCrack",
+    "Mat_Rootcrawler_MidBark",
+    "Mat_Rootcrawler_Moss",
+    "Mat_Rootcrawler_PorcelainMask"
+  ],
+  "triangleCount": 6744,
+  "worldBounds": {
+    "min": [
+      -0.2511,
+      -0.71,
+      -0.0
+    ],
+    "max": [
+      0.2511,
+      0.8031,
+      0.75
+    ],
+    "size": [
+      0.5023,
+      1.5131,
+      0.75
+    ],
+    "center": [
+      0.0,
+      0.0465,
+      0.375
+    ]
+  }
+}

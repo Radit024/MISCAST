@@ -151,6 +151,7 @@ namespace Miscast.Game.Tests
             koiOrb.transform.position = _player.transform.position + new Vector3(0f, 0.9f, 0f);
             CombatProjectile koiProj = koiOrb.AddComponent<CombatProjectile>();
             koiProj.Initialize(Vector3.back, 0.1f, 12, 10.5f, null, Color.green);
+            Physics.SyncTransforms(); // the player was just teleported and a FixedUpdate may not run before the next frame
             yield return null;
 
             Assert.IsTrue(koiProj.IsReflected);
@@ -254,6 +255,131 @@ namespace Miscast.Game.Tests
 
             Assert.AreEqual(1, _director.TotalBiomeClears);
             Assert.AreEqual(RunPhaseState.RunSummaryOverlay, _director.Phase);
+        }
+
+        [UnityTest]
+        public IEnumerator MeleeTelegraphRing_MatchesRealHitArea(
+            [Values(EnemyRole.Swarm, EnemyRole.Bruiser, EnemyRole.MidBoss, EnemyRole.BiomeBoss)] EnemyRole role,
+            [Values(true, false)] bool standInsideRing)
+        {
+            yield return BuildTestRig();
+
+            EnemyDefinitionSO def = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            def.role = role;
+            def.recoverSeconds = 5f;
+            _player.transform.position = new Vector3(0f, 0f, -4.5f);
+            EnemyBrain enemy = _director.SpawnEnemyInstance(def, new Vector3(0f, 0f, -6f), 0.3f);
+
+            Transform ring = enemy.transform.Find("Visual_DangerRing");
+            yield return WaitUntilOrTimeout(() => ring.gameObject.activeSelf, 2f);
+            Assert.IsTrue(ring.gameObject.activeSelf, "Ring must show during the telegraph.");
+
+            float radius = ring.lossyScale.x * 0.5f;
+            Vector3 spot = ring.position + Vector3.forward * (radius + (standInsideRing ? -0.1f : 0.1f));
+            _player.transform.position = new Vector3(spot.x, 0f, spot.z);
+
+            yield return WaitUntilOrTimeout(() => !ring.gameObject.activeSelf, 2f);
+            Assert.IsFalse(ring.gameObject.activeSelf);
+            Assert.AreEqual(standInsideRing, _player.CurrentHp < _player.MaxHp);
+        }
+
+        [UnityTest]
+        public IEnumerator Pillar_StopsPlayerDashAndProjectile()
+        {
+            yield return BuildTestRig();
+            SpawnPillar(new Vector3(0f, 1f, 2f), new Vector3(3f, 2f, 0.9f));
+
+            _player.transform.position = Vector3.zero;
+            _player.Input.SetAimOverride(Vector3.forward);
+            _player.Input.InjectDash();
+            yield return null;
+            yield return WaitUntilOrTimeout(() => !_player.IsDashing, 1f);
+            Assert.Greater(_player.transform.position.z, 0.5f);
+            Assert.Less(_player.transform.position.z, 1.55f);
+
+            GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            orb.transform.position = new Vector3(0f, 0.95f, 5f);
+            orb.AddComponent<CombatProjectile>().Initialize(Vector3.back, 12f, 12, 10.5f, null, Color.green);
+            yield return WaitUntilOrTimeout(() => orb == null, 2f);
+            Assert.IsTrue(orb == null, "Projectile must be destroyed by the pillar.");
+            Assert.AreEqual(_player.MaxHp, _player.CurrentHp);
+        }
+
+        [UnityTest]
+        public IEnumerator Enemy_WalksAroundPillarToReachPlayer()
+        {
+            yield return BuildTestRig();
+            SpawnPillar(new Vector3(0f, 1f, 0f), new Vector3(2.2f, 2f, 1.3f));
+            _player.transform.position = new Vector3(0f, 0f, -4f);
+
+            EnemyBrain enemy = _director.SpawnEnemyInstance(_biome.swarmEnemy, new Vector3(0f, 0f, 3f), 0.3f);
+            bool overlapped = false;
+            yield return WaitUntilOrTimeout(() =>
+            {
+                Vector3 p = enemy.transform.position;
+                overlapped |= Mathf.Abs(p.x) < 1.1f && Mathf.Abs(p.z) < 0.65f;
+                return _player.CurrentHp < _player.MaxHp;
+            }, 6f);
+
+            Assert.IsFalse(overlapped, "Enemy must not pass through the pillar.");
+            Assert.Less(_player.CurrentHp, _player.MaxHp, "Enemy must not get stuck behind the pillar.");
+        }
+
+        [UnityTest]
+        public IEnumerator MidBossRoom_BoonDoorGrantsPromisedSpirit_AndMenuBlocksDamage(
+            [Values(RoomRewardKind.BoonKarasu, RoomRewardKind.BoonRaiju, RoomRewardKind.BoonKomainu)] RoomRewardKind door)
+        {
+            yield return BuildTestRig();
+            _director.StartNewRun(explicitSeed: 12345);
+            _director.EnterBiomeRoom(5, door);
+            foreach (EnemyHealth eh in Object.FindObjectsByType<EnemyHealth>())
+            {
+                if (!eh.IsDead) eh.ApplyDamage(9999, "TestRoomClear", Vector3.forward, 0f, ignoreFrontShield: true);
+            }
+            yield return null;
+
+            Assert.AreEqual(RunPhaseState.SelectingBoon, _director.Phase);
+            foreach (BoonDefinitionSO b in _director.CurrentBoonOffer)
+            {
+                Assert.AreEqual((SpiritPatron)(int)door, b.patron);
+            }
+
+            Assert.IsFalse(_player.ReceiveIncomingAttack(20, "LeftoverProjectile", null, out _));
+            Assert.AreEqual(_player.MaxHp, _player.CurrentHp);
+        }
+
+        [UnityTest]
+        public IEnumerator ReturningToCamp_ClearsBoonListOnHud()
+        {
+            yield return BuildTestRig();
+            var boonText = Object.FindAnyObjectByType<M2GameUiController>().transform
+                .Find("CombatCard/BoonListText").GetComponent<UnityEngine.UI.Text>();
+            string empty = boonText.text;
+
+            _director.StartNewRun(explicitSeed: 12345);
+            _player.OnBoonGranted(_biome.boonPool[0]);
+            Assert.AreNotEqual(empty, boonText.text);
+
+            _director.EnterCamp();
+            Assert.AreEqual(empty, boonText.text);
+        }
+
+        private void SpawnPillar(Vector3 position, Vector3 scale)
+        {
+            GameObject pillar = Track(new GameObject("TestPillar"));
+            pillar.transform.position = position;
+            pillar.transform.localScale = scale;
+            pillar.AddComponent<SolidObstacle>();
+        }
+
+        private static IEnumerator WaitUntilOrTimeout(System.Func<bool> done, float seconds)
+        {
+            float elapsed = 0f;
+            while (!done() && elapsed < seconds)
+            {
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
         }
 
         private BoonDefinitionSO FindBoon(BoonEffectKind kind)

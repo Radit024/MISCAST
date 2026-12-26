@@ -1,0 +1,77 @@
+{
+  "assetName": "Enemy_SporeSpitter",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Enemy_SporeSpitter.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Enemy_SporeSpitter.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Enemy_SporeSpitter.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-11-27T16:59:15.004887+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "SporeSpitter_Idle",
+      "action": "SporeSpitter_Idle",
+      "frameStart": 1,
+      "frameEnd": 37,
+      "muted": false
+    },
+    {
+      "track": "SporeSpitter_Move",
+      "action": "SporeSpitter_Move",
+      "frameStart": 1,
+      "frameEnd": 25,
+      "muted": false
+    },
+    {
+      "track": "SporeSpitter_Telegraph",
+      "action": "SporeSpitter_Telegraph",
+      "frameStart": 1,
+      "frameEnd": 18,
+      "muted": false
+    },
+    {
+      "track": "SporeSpitter_Shoot",
+      "action": "SporeSpitter_Shoot",
+      "frameStart": 1,
+      "frameEnd": 16,
+      "muted": false
+    },
+    {
+      "track": "SporeSpitter_Death",
+      "action": "SporeSpitter_Death",
+      "frameStart": 1,
+      "frameEnd": 16,
+      "muted": false
+    }
+  ],
+  "materials": [
+    "Mat_SporeSpitter_Bark",
+    "Mat_SporeSpitter_CoreGlow",
+    "Mat_SporeSpitter_Fungus",
+    "Mat_SporeSpitter_InnerHollow",
+    "Mat_SporeSpitter_Moss",
+    "Mat_SporeSpitter_SporePod"
+  ],
+  "triangleCount": 10096,
+  "worldBounds": {
+    "min": [
+      -0.5405,
+      -0.3476,
+      0.0012
+    ],
+    "max": [
+      0.5408,
+      0.3476,
+      1.68
+    ],
+    "size": [
+      1.0813,
+      0.6951,
+      1.6788
+    ],
+    "center": [
+      0.0001,
+      0.0,
+      0.8406
+    ]
+  }
+}

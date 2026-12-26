@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -12,7 +13,7 @@ namespace Miscast.Game.Editor
 {
     /// <summary>
     /// Generates all Milestone 2 ScriptableObject .asset files (CombatConfig, GameEventBus, 9 Boons, 3 Shop Items, 5 Enemies, Biome 1),
-    /// URP Material assets, and pre-bakes Assets/_Game/Scenes/M2_Biome1_WitheredForest.unity automatically on compile or via menu.
+    /// Sumi-Ink 3D Hero prefab & AnimatorController, URP Material assets, and pre-bakes Assets/_Game/Scenes/M2_Biome1_WitheredForest.unity.
     /// </summary>
     [InitializeOnLoad]
     public static class M2AssetAndSceneBuilder
@@ -23,7 +24,13 @@ namespace Miscast.Game.Editor
         public const string ShopPath = "Assets/_Game/Data/Shop";
         public const string EnemiesPath = "Assets/_Game/Data/Enemies";
         public const string MaterialsPath = "Assets/_Game/Materials";
+        public const string SumiMaterialsPath = "Assets/_Game/Materials/SumiHero";
+        public const string AnimationsPath = "Assets/_Game/Animations";
+        public const string PrefabsPath = "Assets/_Game/Prefabs";
         public const string ScenesPath = "Assets/_Game/Scenes";
+        public const string HeroFbxPath = "Assets/_Game/Art/Models/Hero_Miscast.fbx";
+        public const string HeroPrefabPath = "Assets/_Game/Prefabs/Hero_Miscast_3D.prefab";
+        public const string HeroControllerPath = "Assets/_Game/Animations/Hero_Miscast.controller";
         public const string SceneAssetPath = "Assets/_Game/Scenes/M2_Biome1_WitheredForest.unity";
 
         static M2AssetAndSceneBuilder()
@@ -38,7 +45,7 @@ namespace Miscast.Game.Editor
                 return;
             }
 
-            if (!File.Exists(SceneAssetPath))
+            if (!File.Exists(SceneAssetPath) || (File.Exists(HeroFbxPath) && !File.Exists(HeroPrefabPath)))
             {
                 BuildAllInternal(openSceneInEditor: true);
             }
@@ -64,6 +71,9 @@ namespace Miscast.Game.Editor
             EnsureFolder(ShopPath);
             EnsureFolder(EnemiesPath);
             EnsureFolder(MaterialsPath);
+            EnsureFolder(SumiMaterialsPath);
+            EnsureFolder(AnimationsPath);
+            EnsureFolder(PrefabsPath);
             EnsureFolder(ScenesPath);
 
             // 1. Core Config & Event Bus ScriptableObjects
@@ -128,7 +138,7 @@ namespace Miscast.Game.Editor
                 e.telegraphSeconds = 0.45f;
                 e.recoverSeconds = 0.55f;
                 e.attackDamage = 10;
-                e.coinReward = 6;
+                e.coinReward = 1;
                 e.frontShielded = false;
                 e.bodyScale = new Vector3(0.85f, 0.65f, 1.15f);
                 e.primaryColor = new Color(0.24f, 0.34f, 0.22f);
@@ -148,7 +158,7 @@ namespace Miscast.Game.Editor
                 e.recoverSeconds = 1.05f;
                 e.attackDamage = 12;
                 e.projectileSpeed = 9.0f;
-                e.coinReward = 7;
+                e.coinReward = 1;
                 e.bodyScale = new Vector3(0.75f, 1.45f, 0.75f);
                 e.primaryColor = new Color(0.36f, 0.32f, 0.20f);
                 e.accentColor = new Color(0.72f, 0.90f, 0.24f);
@@ -165,7 +175,7 @@ namespace Miscast.Game.Editor
                 e.telegraphSeconds = 0.85f;
                 e.recoverSeconds = 0.90f;
                 e.attackDamage = 18;
-                e.coinReward = 14;
+                e.coinReward = 3;
                 e.frontShielded = true;
                 e.bodyScale = new Vector3(1.35f, 1.95f, 1.25f);
                 e.primaryColor = new Color(0.62f, 0.64f, 0.58f);
@@ -184,7 +194,7 @@ namespace Miscast.Game.Editor
                 e.recoverSeconds = 0.85f;
                 e.attackDamage = 20;
                 e.projectileSpeed = 9.5f;
-                e.coinReward = 30;
+                e.coinReward = 15;
                 e.frontShielded = false;
                 e.bodyScale = new Vector3(1.75f, 2.5f, 1.65f);
                 e.primaryColor = new Color(0.46f, 0.50f, 0.42f);
@@ -252,6 +262,8 @@ namespace Miscast.Game.Editor
             TryAddUrpComponent(camGo, "UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
             IsometricFollowCamera isoCam = camGo.AddComponent<IsometricFollowCamera>();
 
+            GameObject heroPrefab = BuildOrUpdateHero3DPrefab();
+
             GameObject playerGo = new GameObject("Player_Miscast");
             playerGo.transform.position = new Vector3(0f, 0f, -0.5f);
             playerGo.transform.forward = Vector3.forward;
@@ -259,6 +271,16 @@ namespace Miscast.Game.Editor
             playerGo.AddComponent<PlayerBoonLoadout>();
             PlayerActor player = playerGo.AddComponent<PlayerActor>();
             player.ConfigureReferences(combatCfg, eventBus, cam);
+
+            if (heroPrefab != null)
+            {
+                GameObject heroInst = (GameObject)PrefabUtility.InstantiatePrefab(heroPrefab, playerGo.transform);
+                heroInst.name = "Visual_Hero3D";
+                heroInst.transform.localPosition = Vector3.zero;
+                heroInst.transform.localRotation = Quaternion.identity;
+                heroInst.transform.localScale = Vector3.one;
+            }
+
             player.EnsureVisualsBuilt(GetOrCreateMaterial);
 
             GameObject directorGo = new GameObject("M2_BiomeRunDirector");
@@ -351,6 +373,215 @@ namespace Miscast.Game.Editor
                 EditorUtility.SetDirty(asset);
             }
             return asset;
+        }
+
+        private static GameObject BuildOrUpdateHero3DPrefab()
+        {
+            if (!File.Exists(HeroFbxPath)) return null;
+
+            GameObject fbxRoot = AssetDatabase.LoadAssetAtPath<GameObject>(HeroFbxPath);
+            if (fbxRoot == null)
+            {
+                AssetDatabase.ImportAsset(HeroFbxPath, ImportAssetOptions.ForceUpdate);
+                fbxRoot = AssetDatabase.LoadAssetAtPath<GameObject>(HeroFbxPath);
+            }
+            if (fbxRoot == null) return null;
+
+            ConfigureHeroFbxLoopSettings();
+
+            var sumiPalette = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Mat_Hero_MaroonTorso"]  = GetOrCreateSumiMaterial("Mat_Hero_MaroonTorso",  new Color(0.494f, 0.149f, 0.169f), 0.0075f),
+                ["Mat_Hero_NavySleeves"]  = GetOrCreateSumiMaterial("Mat_Hero_NavySleeves",  new Color(0.133f, 0.196f, 0.302f), 0.0075f),
+                ["Mat_Hero_Skin"]         = GetOrCreateSumiMaterial("Mat_Hero_Skin",         new Color(0.792f, 0.588f, 0.459f), 0.0065f),
+                ["Mat_Hero_DarkHair"]     = GetOrCreateSumiMaterial("Mat_Hero_DarkHair",     new Color(0.094f, 0.102f, 0.125f), 0.0065f),
+                ["Mat_Hero_GlassesFrame"] = GetOrCreateSumiMaterial("Mat_Hero_GlassesFrame", new Color(0.071f, 0.078f, 0.094f), 0.0018f),
+                ["Mat_Hero_GlassesLens"]  = GetOrCreateSumiMaterial("Mat_Hero_GlassesLens",  new Color(0.560f, 0.706f, 0.792f), 0.0010f),
+                ["Mat_Hero_EyeSclera"]    = GetOrCreateSumiMaterial("Mat_Hero_EyeSclera",    new Color(0.894f, 0.910f, 0.925f), 0.0000f),
+                ["Mat_Hero_Jeans"]        = GetOrCreateSumiMaterial("Mat_Hero_Jeans",        new Color(0.157f, 0.200f, 0.259f), 0.0075f),
+                ["Mat_Hero_Boots"]        = GetOrCreateSumiMaterial("Mat_Hero_Boots",        new Color(0.235f, 0.176f, 0.141f), 0.0070f),
+                ["Mat_Hero_BootSole"]     = GetOrCreateSumiMaterial("Mat_Hero_BootSole",     new Color(0.102f, 0.090f, 0.082f), 0.0050f),
+                ["Mat_Sword_Steel"]       = GetOrCreateSumiMaterial("Mat_Sword_Steel",       new Color(0.776f, 0.816f, 0.855f), 0.0045f),
+                ["Mat_Sword_Grip"]        = GetOrCreateSumiMaterial("Mat_Sword_Grip",        new Color(0.180f, 0.141f, 0.118f), 0.0045f),
+            };
+
+            AnimatorController controller = BuildHeroAnimatorController();
+
+            GameObject tempRoot = new GameObject("Hero_Miscast_3D");
+            try
+            {
+                GameObject modelInst = (GameObject)PrefabUtility.InstantiatePrefab(fbxRoot, tempRoot.transform);
+                modelInst.name = "Model_HeroRig";
+                modelInst.transform.localPosition = Vector3.zero;
+                modelInst.transform.localRotation = Quaternion.identity;
+                modelInst.transform.localScale = Vector3.one;
+
+                foreach (Renderer r in modelInst.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material[] mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        string mName = mats[i] != null ? mats[i].name : string.Empty;
+                        if (sumiPalette.TryGetValue(mName, out Material sumiMat))
+                        {
+                            mats[i] = sumiMat;
+                        }
+                    }
+                    r.sharedMaterials = mats;
+                }
+
+                Animator anim = modelInst.GetComponent<Animator>();
+                if (anim == null) anim = modelInst.AddComponent<Animator>();
+                anim.runtimeAnimatorController = controller;
+                anim.applyRootMotion = false;
+                anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+                tempRoot.AddComponent<HeroVisualAnimatorBridge>();
+
+                GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(tempRoot, HeroPrefabPath);
+                return savedPrefab;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tempRoot);
+            }
+        }
+
+        private static void ConfigureHeroFbxLoopSettings()
+        {
+            ModelImporter mi = AssetImporter.GetAtPath(HeroFbxPath) as ModelImporter;
+            if (mi == null) return;
+
+            ModelImporterClipAnimation[] clips = mi.clipAnimations;
+            if (clips == null || clips.Length == 0) clips = mi.defaultClipAnimations;
+            if (clips == null || clips.Length == 0) return;
+
+            bool needsApply = mi.clipAnimations == null || mi.clipAnimations.Length == 0;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                bool loop = clips[i].name.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            clips[i].name.IndexOf("Run", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (clips[i].loopTime != loop)
+                {
+                    clips[i].loopTime = loop;
+                    needsApply = true;
+                }
+            }
+
+            if (needsApply)
+            {
+                mi.clipAnimations = clips;
+                mi.SaveAndReimport();
+            }
+        }
+
+        private static AnimatorController BuildHeroAnimatorController()
+        {
+            AnimationClip idleClip = null;
+            AnimationClip runClip = null;
+            AnimationClip slashClip = null;
+            AnimationClip dashClip = null;
+
+            foreach (UnityEngine.Object sub in AssetDatabase.LoadAllAssetsAtPath(HeroFbxPath))
+            {
+                if (sub is AnimationClip c && !c.name.StartsWith("__preview__"))
+                {
+                    if (c.name.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0) idleClip = c;
+                    else if (c.name.IndexOf("Run", StringComparison.OrdinalIgnoreCase) >= 0) runClip = c;
+                    else if (c.name.IndexOf("Slash", StringComparison.OrdinalIgnoreCase) >= 0) slashClip = c;
+                    else if (c.name.IndexOf("Dash", StringComparison.OrdinalIgnoreCase) >= 0) dashClip = c;
+                }
+            }
+
+            if (File.Exists(HeroControllerPath))
+            {
+                AssetDatabase.DeleteAsset(HeroControllerPath);
+            }
+
+            AnimatorController ctrl = AnimatorController.CreateAnimatorControllerAtPath(HeroControllerPath);
+            ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("IsDashing", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+
+            AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
+            AnimatorState idle = sm.AddState("Idle");
+            idle.motion = idleClip;
+            sm.defaultState = idle;
+
+            AnimatorState run = sm.AddState("Run");
+            run.motion = runClip != null ? runClip : idleClip;
+
+            AnimatorState slash = sm.AddState("Slash");
+            slash.motion = slashClip != null ? slashClip : idleClip;
+
+            AnimatorState dash = sm.AddState("Dash");
+            dash.motion = dashClip != null ? dashClip : run.motion;
+
+            AnimatorStateTransition idleToRun = idle.AddTransition(run);
+            idleToRun.hasExitTime = false;
+            idleToRun.duration = 0.08f;
+            idleToRun.AddCondition(AnimatorConditionMode.Greater, 0.35f, "Speed");
+
+            AnimatorStateTransition runToIdle = run.AddTransition(idle);
+            runToIdle.hasExitTime = false;
+            runToIdle.duration = 0.10f;
+            runToIdle.AddCondition(AnimatorConditionMode.Less, 0.25f, "Speed");
+
+            AnimatorStateTransition anyToDash = sm.AddAnyStateTransition(dash);
+            anyToDash.hasExitTime = false;
+            anyToDash.canTransitionToSelf = false;
+            anyToDash.duration = 0.05f;
+            anyToDash.AddCondition(AnimatorConditionMode.If, 0f, "IsDashing");
+
+            AnimatorStateTransition dashToIdle = dash.AddTransition(idle);
+            dashToIdle.hasExitTime = false;
+            dashToIdle.duration = 0.08f;
+            dashToIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDashing");
+
+            AnimatorStateTransition anyToSlash = sm.AddAnyStateTransition(slash);
+            anyToSlash.hasExitTime = false;
+            anyToSlash.duration = 0.04f;
+            anyToSlash.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+
+            AnimatorStateTransition slashToIdle = slash.AddTransition(idle);
+            slashToIdle.hasExitTime = true;
+            slashToIdle.exitTime = 0.90f;
+            slashToIdle.duration = 0.08f;
+
+            EditorUtility.SetDirty(ctrl);
+            return ctrl;
+        }
+
+        private static Material GetOrCreateSumiMaterial(string matName, Color baseColor, float outlineWidth)
+        {
+            string path = $"{SumiMaterialsPath}/{matName}.mat";
+            Shader sumiShader = Shader.Find("MISCAST/URP/SumiInkCelOutline");
+            if (sumiShader == null) sumiShader = Shader.Find("Universal Render Pipeline/Lit");
+            if (sumiShader == null) sumiShader = Shader.Find("Standard");
+
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(sumiShader) { name = matName };
+                ConfigureSumiMatProps(mat, sumiShader, baseColor, outlineWidth);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else
+            {
+                mat.shader = sumiShader;
+                ConfigureSumiMatProps(mat, sumiShader, baseColor, outlineWidth);
+                EditorUtility.SetDirty(mat);
+            }
+            return mat;
+        }
+
+        private static void ConfigureSumiMatProps(Material mat, Shader shader, Color baseColor, float outlineWidth)
+        {
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", outlineWidth);
+            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.055f, 0.058f, 0.072f, 1f));
+            if (mat.HasProperty("_ShadowTint")) mat.SetColor("_ShadowTint", new Color(0.34f, 0.32f, 0.42f, 1f));
         }
 
         private static Material GetOrCreateMaterial(string matName, Color color)

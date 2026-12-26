@@ -23,7 +23,7 @@ MonoBehaviour:
   recoverSeconds: 1.05
   attackDamage: 12
   projectileSpeed: 9
-  coinReward: 7
+  coinReward: 1
   frontShielded: 0
   isTwoPhaseBoss: 0
   phase2HpThreshold: 0.5

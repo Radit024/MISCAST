@@ -7,6 +7,8 @@ namespace Miscast.Game
     /// </summary>
     public class CombatProjectile : MonoBehaviour
     {
+        public const float ObstacleRadius = 0.22f;
+
         private Vector3 _direction = Vector3.forward;
         private float _speed = 9.0f;
         private int _damage = 12;
@@ -52,10 +54,12 @@ namespace Miscast.Game
         private void Update()
         {
             float dt = Time.deltaTime;
+            Vector3 previous = transform.position;
             transform.position += _direction * (_speed * dt);
             _lifetime -= dt;
 
             if (_lifetime <= 0f ||
+                SolidObstacle.BlocksPath(previous, transform.position, ObstacleRadius) ||
                 Mathf.Abs(transform.position.x) > _arenaHalfExtent + 1.5f ||
                 Mathf.Abs(transform.position.z) > _arenaHalfExtent + 1.5f)
             {

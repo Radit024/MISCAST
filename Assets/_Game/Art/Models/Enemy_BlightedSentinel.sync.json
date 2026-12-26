@@ -1,0 +1,85 @@
+{
+  "assetName": "Enemy_BlightedSentinel",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Enemy_BlightedSentinel.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Enemy_BlightedSentinel.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Enemy_BlightedSentinel.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-11-27T17:01:43.230727+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "BlightedSentinel_Idle",
+      "action": "BlightedSentinel_Idle",
+      "frameStart": 1,
+      "frameEnd": 41,
+      "muted": false
+    },
+    {
+      "track": "BlightedSentinel_Walk",
+      "action": "BlightedSentinel_Walk",
+      "frameStart": 1,
+      "frameEnd": 29,
+      "muted": false
+    },
+    {
+      "track": "BlightedSentinel_Telegraph",
+      "action": "BlightedSentinel_Telegraph",
+      "frameStart": 1,
+      "frameEnd": 25,
+      "muted": false
+    },
+    {
+      "track": "BlightedSentinel_Slam",
+      "action": "BlightedSentinel_Slam",
+      "frameStart": 1,
+      "frameEnd": 20,
+      "muted": false
+    },
+    {
+      "track": "BlightedSentinel_Stagger",
+      "action": "BlightedSentinel_Stagger",
+      "frameStart": 1,
+      "frameEnd": 18,
+      "muted": false
+    },
+    {
+      "track": "BlightedSentinel_Death",
+      "action": "BlightedSentinel_Death",
+      "frameStart": 1,
+      "frameEnd": 18,
+      "muted": false
+    }
+  ],
+  "materials": [
+    "Mat_Sentinel_BlightGlow",
+    "Mat_Sentinel_DarkStone",
+    "Mat_Sentinel_DeepMoss",
+    "Mat_Sentinel_FlytrapMaw",
+    "Mat_Sentinel_GoldTrim",
+    "Mat_Sentinel_Marble",
+    "Mat_Sentinel_Thorns"
+  ],
+  "triangleCount": 3448,
+  "worldBounds": {
+    "min": [
+      -0.841,
+      -1.4,
+      -0.0
+    ],
+    "max": [
+      0.7447,
+      0.2922,
+      2.16
+    ],
+    "size": [
+      1.5857,
+      1.6922,
+      2.16
+    ],
+    "center": [
+      -0.0481,
+      -0.5539,
+      1.08
+    ]
+  }
+}

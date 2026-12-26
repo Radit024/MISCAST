@@ -20,7 +20,7 @@ Toko keliling milik sahabat pemegang kamera (kelas Pedagang / *Item Box*) yang m
 | Harga Kopi Hangat (+40% HP) | 40 [ASSUMPTION] | koin | Terjangkau setelah membersihkan 3 sampai 4 ruangan |
 | Harga Gulungan Kontrak Roh | 65 [ASSUMPTION] | koin | Pilihan menarik bila HP pemain masih penuh |
 | Harga Batu Asah (+20% kerusakan) | 55 [ASSUMPTION] | koin | Rata-rata pemain bisa membeli 1 sampai 2 barang per toko |
-| Perolehan koin per musuh biasa / elite | 6 / 20 [ASSUMPTION] | koin | Total koin sampai ruangan 9 berkisar 90 sampai 130 koin |
+| Perolehan koin per Swarm dan Zoner / Bruiser / mid-boss | 1 / 3 / 15 [ASSUMPTION] | koin | Total koin dari musuh sampai ruangan 9 berkisar 90 sampai 130 koin, di luar hadiah pintu koin |
 
 ## Edge cases
 - HP pemain sudah penuh saat mencoba membeli *Kopi Hangat Kemah*: tolak transaksi dengan keterangan bahwa HP sudah penuh agar koin tidak terbuang sia-sia.
@@ -31,3 +31,4 @@ Toko keliling milik sahabat pemegang kamera (kelas Pedagang / *Item Box*) yang m
 
 ## History
 - 2026-11-27: designed.
+- 2026-12-26: koin per musuh diturunkan; angka lama (6 / 20) menghasilkan sekitar 650 koin sebelum toko.

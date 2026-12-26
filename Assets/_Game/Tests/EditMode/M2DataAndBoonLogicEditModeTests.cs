@@ -123,5 +123,78 @@ namespace Miscast.Game.Tests
             Assert.AreEqual(0.50f, biome.biomeBossEnemy.phase2HpThreshold, 0.001f);
             Assert.IsTrue(File.Exists(M2AssetAndSceneBuilder.SceneAssetPath));
         }
+
+        [Test]
+        public void EnemyCoinsBeforeShop_StayInsideMerchantDesignRange()
+        {
+            var biome = AssetDatabase.LoadAssetAtPath<BiomeDefinitionSO>("Assets/_Game/Data/Biome1_WitheredForest.asset");
+            Assert.IsNotNull(biome);
+
+            for (int seed = 1; seed <= 200; seed++)
+            {
+                int coins = biome.midBossEnemy.coinReward + 2 * biome.swarmEnemy.coinReward;
+                for (int room = 1; room < biome.merchantRoomNumber; room++)
+                {
+                    if (room == biome.midBossRoomNumber) continue;
+                    int waves = BiomeRunDirector.WavesForRoom(room);
+                    for (int wave = 1; wave <= waves; wave++)
+                    {
+                        var rng = new System.Random(BiomeRunDirector.DeriveSubSeed(seed, room, 200 + wave));
+                        foreach (EnemyDefinitionSO e in BiomeRunDirector.BuildWaveRoster(biome, room, wave, waves, rng))
+                        {
+                            coins += e.coinReward;
+                        }
+                    }
+                }
+                Assert.That(coins, Is.InRange(90, 130), $"seed {seed}");
+            }
+        }
+
+        [Test]
+        public void Hero3DAndSpriteBaker_GeneratesTransparentSliced8DirSheets()
+        {
+            GameObject heroPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(M2AssetAndSceneBuilder.HeroPrefabPath);
+            if (heroPrefab == null)
+            {
+                M2AssetAndSceneBuilder.BuildAllBatch();
+                heroPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(M2AssetAndSceneBuilder.HeroPrefabPath);
+            }
+
+            Assert.IsNotNull(Shader.Find("MISCAST/URP/SumiInkCelOutline"), "Sumi-Ink URP shader must compile.");
+            Assert.IsNotNull(heroPrefab, "Hero_Miscast_3D.prefab must be built from Hero_Miscast.fbx.");
+
+            SpriteBakeManifest manifest = SpriteBaker8DirWindow.BakeCharacterToSpriteSheets(
+                heroPrefab,
+                "Hero_Miscast",
+                "Assets/_Game/Art/BakedSprites",
+                cellSize: 128,
+                fps: 12,
+                pitchDegrees: 38f);
+
+            Assert.IsNotNull(manifest);
+            Assert.GreaterOrEqual(manifest.sheets.Count, 1);
+
+            string firstSheetPath = manifest.sheets[0].assetPath;
+            Assert.IsTrue(File.Exists(firstSheetPath));
+
+            var importer = AssetImporter.GetAtPath(firstSheetPath) as TextureImporter;
+            Assert.IsNotNull(importer);
+            Assert.AreEqual(TextureImporterType.Sprite, importer.textureType);
+            Assert.AreEqual(SpriteImportMode.Multiple, importer.spriteImportMode);
+            Assert.IsFalse(importer.mipmapEnabled);
+
+            byte[] rawPng = File.ReadAllBytes(firstSheetPath);
+            var verifyTex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.IsTrue(verifyTex.LoadImage(rawPng));
+                Color cornerPixel = verifyTex.GetPixel(1, 1);
+                Assert.AreEqual(0f, cornerPixel.a, 0.01f, "Corner pixel must have true transparent alpha (0).");
+            }
+            finally
+            {
+                Object.DestroyImmediate(verifyTex);
+            }
+        }
     }
 }

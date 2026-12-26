@@ -234,6 +234,8 @@ namespace Miscast.Game
         {
             ClearRoomActorsAndObstacles();
             _currentRoomNumber = roomNumber;
+            // A Spirit Boon door pays out when this room (including the Mid-Boss room) is cleared
+            _pendingRoomClearReward = pendingArrivalReward;
             _player.RefreshRoomWard();
             _player.transform.position = new Vector3(0f, 0f, -(arenaHalfExtent - 2.2f));
             _player.transform.forward = Vector3.forward;
@@ -300,12 +302,9 @@ namespace Miscast.Game
             }
 
             _phase = RunPhaseState.InCombatRoom;
-            _totalWavesInRoom = roomNumber >= 6 ? 3 : 2;
+            _totalWavesInRoom = WavesForRoom(roomNumber);
             _currentWaveIndex = 1;
             SpawnCombatWave(roomNumber, _currentWaveIndex);
-
-            // If player entered a Spirit Boon door, grant the Boon draft upon clearing the room (stored via _roomClearReward)
-            _pendingRoomClearReward = pendingArrivalReward;
             eventBus?.RunStateChanged?.Invoke();
         }
 
@@ -378,6 +377,7 @@ namespace Miscast.Game
             p.transform.position = pos;
             p.transform.localScale = scale;
             p.GetComponent<Renderer>().material = SafeMaterialUtil.CreateRuntimeMaterial(color);
+            p.AddComponent<SolidObstacle>();
         }
 
         private void SpawnStaticSporePool(Vector3 pos, float radius)
@@ -395,23 +395,7 @@ namespace Miscast.Game
             var rng = new System.Random(DeriveSubSeed(_currentRunSeed, roomNumber, 200 + waveIndex));
             float grace = (roomNumber == 1 && waveIndex == 1) ? biomeDefinition.roomOneSafeGraceSeconds : 0.35f;
 
-            var list = new List<EnemyDefinitionSO>();
-            int swarmCount = 2 + (roomNumber / 3) + rng.Next(0, 2);
-            for (int i = 0; i < swarmCount; i++)
-            {
-                if (biomeDefinition.swarmEnemy != null) list.Add(biomeDefinition.swarmEnemy);
-            }
-
-            if (roomNumber >= 2 && biomeDefinition.zonerEnemy != null)
-            {
-                int zoners = roomNumber >= 6 ? 2 : 1;
-                for (int i = 0; i < zoners; i++) list.Add(biomeDefinition.zonerEnemy);
-            }
-
-            if (roomNumber >= 4 && waveIndex == _totalWavesInRoom && biomeDefinition.bruiserEnemy != null)
-            {
-                list.Add(biomeDefinition.bruiserEnemy);
-            }
+            List<EnemyDefinitionSO> list = BuildWaveRoster(biomeDefinition, roomNumber, waveIndex, _totalWavesInRoom, rng);
 
             for (int i = 0; i < list.Count; i++)
             {
@@ -420,6 +404,31 @@ namespace Miscast.Game
                 float z = 2.2f + (float)rng.NextDouble() * 5.2f;
                 SpawnEnemyInstance(list[i], new Vector3(x, 0f, z), grace);
             }
+        }
+
+        public static int WavesForRoom(int roomNumber) => roomNumber >= 6 ? 3 : 2;
+
+        public static List<EnemyDefinitionSO> BuildWaveRoster(BiomeDefinitionSO biome, int roomNumber, int waveIndex, int totalWaves, System.Random rng)
+        {
+            var list = new List<EnemyDefinitionSO>();
+            int swarmCount = 2 + (roomNumber / 3) + rng.Next(0, 2);
+            for (int i = 0; i < swarmCount; i++)
+            {
+                if (biome.swarmEnemy != null) list.Add(biome.swarmEnemy);
+            }
+
+            if (roomNumber >= 2 && biome.zonerEnemy != null)
+            {
+                int zoners = roomNumber >= 6 ? 2 : 1;
+                for (int i = 0; i < zoners; i++) list.Add(biome.zonerEnemy);
+            }
+
+            if (roomNumber >= 4 && waveIndex == totalWaves && biome.bruiserEnemy != null)
+            {
+                list.Add(biome.bruiserEnemy);
+            }
+
+            return list;
         }
 
         private void SpawnMidBoss()
@@ -459,6 +468,7 @@ namespace Miscast.Game
             EnemyHealth health = go.AddComponent<EnemyHealth>();
             EnemyBrain brain = go.AddComponent<EnemyBrain>();
             brain.Initialize(def, _player, eventBus, arenaHalfExtent - 0.8f, graceSeconds);
+            go.transform.position = SolidObstacle.Move(go.transform.position, Vector3.zero, health.BodyRadius, arenaHalfExtent - 0.8f);
             health.Died += OnEnemyDied;
             _aliveEnemies.Add(brain);
             return brain;
@@ -505,20 +515,13 @@ namespace Miscast.Game
                 LastSummaryTitle = "Titania tumbang: Hutan Peri yang Layu selesai";
                 LastSummaryBody = $"Seed {_currentRunSeed}  ·  Boon terkumpul: {_player.BoonLoadout.ActiveBoons.Count}  ·  Potongan Foto tersimpan: {ProfilePhotoShards}\nLedakan Stance: {_player.RunStanceBursts}  ·  Tangkisan Koi: {_player.RunParrySuccesses}";
                 _phase = RunPhaseState.RunSummaryOverlay;
+                _player.SetOverlayLock(true); // leftover projectiles must not turn a win into a death
                 _summaryAutoReturnTimer = 3.2f;
                 eventBus?.RunStateChanged?.Invoke();
                 return;
             }
 
-            // Room 1 automatic starter Spirit Contract OR Mid-Boss Spirit Contract OR chosen Boon Door reward!
-            if (_currentRoomNumber == 1 || _currentRoomNumber == midBossRoom)
-            {
-                SpiritPatron patron = PickDeterministicPatron(_currentRunSeed, _currentRoomNumber, 501);
-                SpawnExitDoorsForNextRoom(_currentRoomNumber + 1);
-                OpenBoonDraft(patron, RunPhaseState.ChooseExitDoor);
-                return;
-            }
-
+            // The spirit promised on the chosen door always wins over the seeded starter / Mid-Boss contract
             if (_pendingRoomClearReward.HasValue &&
                 (_pendingRoomClearReward.Value == RoomRewardKind.BoonKarasu ||
                  _pendingRoomClearReward.Value == RoomRewardKind.BoonRaiju ||
@@ -538,6 +541,12 @@ namespace Miscast.Game
 
             _pendingRoomClearReward = null;
             SpawnExitDoorsForNextRoom(_currentRoomNumber + 1);
+            if (_currentRoomNumber == 1 || _currentRoomNumber == midBossRoom)
+            {
+                OpenBoonDraft(PickDeterministicPatron(_currentRunSeed, _currentRoomNumber, 501), RunPhaseState.ChooseExitDoor);
+                return;
+            }
+
             _phase = RunPhaseState.ChooseExitDoor;
             eventBus?.RunStateChanged?.Invoke();
         }
@@ -821,6 +830,7 @@ namespace Miscast.Game
                 for (int i = _roomObstaclesRoot.transform.childCount - 1; i >= 0; i--)
                 {
                     GameObject c = _roomObstaclesRoot.transform.GetChild(i).gameObject;
+                    c.SetActive(false); // Destroy is deferred; stop blocking the next room's spawns now
                     if (Application.isPlaying) Destroy(c);
                     else DestroyImmediate(c);
                 }

@@ -49,7 +49,7 @@ Masuk labirin → bertarung per ruangan → pilih hadiah di pintu → kontrak ro
 | Weapons | idea | later | Pedang, tombak, gauntlet, busur, tongkat sihir | - |
 | Koi to Ryu evolution | idea | later | Roh Koi berubah menjadi naga Ryu setelah upgrade besar | - |
 | Story and dialogue | designed | later | Alur 4 babak, twist Pahlawan wadah pengorbanan, 7 kemenangan pembuka segel pulang, dan dialog reaktif di kemah | [design](features/story-and-dialogue/design.md) |
-| Sprite baker | idea | MVP | Alat Editor Unity yang merekam animasi model 3D dari kamera tetap ke beberapa arah dan menyimpannya sebagai sprite sheet | - |
+| Sprite baker | designed | MVP | Alat Editor Unity yang merekam animasi model 3D dari kamera tetap ke beberapa arah dan menyimpannya sebagai sprite sheet | [design](features/sprite-baker/design.md) |
 
 ## Direction
 - **Cerita:** komedi persahabatan dengan misteri kerajaan. Nada ringan di kemah, serius di labirin.

@@ -95,7 +95,6 @@ namespace Miscast.Game
             {
                 OnHealthOrWardChanged(_player.CurrentHp, _player.MaxHp, _player.CurrentWardLayers);
                 OnStanceChanged(_player.CurrentStance, false);
-                RefreshBoonList();
             }
             RefreshRunPanels();
         }
@@ -172,7 +171,6 @@ namespace Miscast.Game
 
         private void OnBoonAcquired(BoonDefinitionSO _)
         {
-            RefreshBoonList();
             RefreshRunPanels();
         }
 
@@ -240,6 +238,7 @@ namespace Miscast.Game
 
         private void RefreshRunPanels()
         {
+            RefreshBoonList();
             if (_director == null || _roomHeaderText == null) return;
 
             string biomeTitle = _director.Biome != null ? _director.Biome.biomeDisplayName : "Hutan Peri yang Layu";

@@ -42,6 +42,21 @@ namespace Miscast.Game
         public EnemyDefinitionSO Definition => _def;
         public EnemyHealth Health => _health;
         public int CurrentBossPhase => _currentBossPhase;
+
+        private bool NextAttackIsRanged =>
+            _def.role == EnemyRole.Zoner ||
+            ((_def.role == EnemyRole.BiomeBoss || _def.role == EnemyRole.MidBoss) && _attackCycleCounter % 2 == 1);
+
+        // Shared by the hit check and the floor telegraph so the warning always matches the real hit area
+        private (float lunge, float forwardOffset, float hitRadius) MeleeShape => _def.role switch
+        {
+            EnemyRole.Swarm => (0.85f, 0.9f, 1.85f),
+            EnemyRole.Bruiser => (0f, 0.9f, 2.7f),
+            EnemyRole.MidBoss => (0f, 1.0f, 3.1f),
+            EnemyRole.BiomeBoss => (1.4f, 1.25f, 3.4f),
+            _ => (0f, 0.9f, 1.85f)
+        };
+
         public event Action<Vector3> BossSummonAddsRequested;
 
         public void Initialize(
@@ -152,10 +167,11 @@ namespace Miscast.Game
                     float dist = toPlayer.magnitude;
                     if (dist > 0.01f) transform.forward = toPlayer / dist;
 
-                    bool bossWantsRanged = (_def.role == EnemyRole.BiomeBoss || _def.role == EnemyRole.MidBoss) && (_attackCycleCounter % 2 == 1);
-                    float effectiveRange = bossWantsRanged ? 9.5f : _def.attackRange;
+                    bool ranged = NextAttackIsRanged;
+                    float effectiveRange = ranged && _def.role != EnemyRole.Zoner ? 9.5f : _def.attackRange;
+                    bool hasShot = !ranged || !SolidObstacle.BlocksPath(transform.position, _perceivedPlayerPos, CombatProjectile.ObstacleRadius);
 
-                    if (dist <= effectiveRange && dist >= _def.preferredMinRange * 0.7f)
+                    if (hasShot && dist <= effectiveRange && dist >= _def.preferredMinRange * 0.7f)
                     {
                         BeginTelegraph(toPlayer);
                         return;
@@ -169,7 +185,9 @@ namespace Miscast.Game
                     }
                     else
                     {
-                        MoveClamped(transform.forward * (_def.moveSpeed * speedMult * dt));
+                        Vector3 moveDir = SolidObstacle.SteerToward(transform.position, _perceivedPlayerPos, _health.BodyRadius);
+                        if (moveDir.sqrMagnitude > 0.001f) transform.forward = moveDir;
+                        MoveClamped(moveDir * (_def.moveSpeed * speedMult * dt));
                     }
                     break;
 
@@ -201,6 +219,19 @@ namespace Miscast.Game
             transform.forward = _committedDirection;
             _state = State.Telegraph;
             _stateTimer = _def.telegraphSeconds;
+            PlaceDangerRing();
+        }
+
+        private void PlaceDangerRing()
+        {
+            if (_groundDangerRingRenderer == null || NextAttackIsRanged) return;
+
+            var shape = MeleeShape;
+            Vector3 lungeEnd = SolidObstacle.Move(transform.position, _committedDirection * shape.lunge, _health.BodyRadius, _arenaHalfExtent);
+            Vector3 center = lungeEnd + _committedDirection * shape.forwardOffset;
+            Transform ring = _groundDangerRingRenderer.transform;
+            ring.position = new Vector3(center.x, 0.04f, center.z);
+            ring.localScale = new Vector3(shape.hitRadius * 2f, 0.02f, shape.hitRadius * 2f);
         }
 
         private void ExecuteAttack()
@@ -220,7 +251,7 @@ namespace Miscast.Game
                     }
                     else
                     {
-                        ExecuteMeleeSlam(hitRadius: 3.1f, forwardOffset: 1.0f);
+                        ExecuteMeleeAttack();
                     }
                     break;
 
@@ -239,25 +270,24 @@ namespace Miscast.Game
                     }
                     else
                     {
-                        MoveClamped(_committedDirection * 1.4f);
-                        ExecuteMeleeSlam(hitRadius: 3.4f, forwardOffset: 1.25f);
+                        ExecuteMeleeAttack();
                     }
                     break;
 
                 default:
-                    if (_def.role == EnemyRole.Swarm) MoveClamped(_committedDirection * 0.85f);
-                    float radius = _def.role == EnemyRole.Bruiser ? 2.7f : 1.85f;
-                    ExecuteMeleeSlam(radius, 0.9f);
+                    ExecuteMeleeAttack();
                     break;
             }
         }
 
-        private void ExecuteMeleeSlam(float hitRadius, float forwardOffset)
+        private void ExecuteMeleeAttack()
         {
-            Vector3 center = transform.position + _committedDirection * forwardOffset;
+            var shape = MeleeShape;
+            MoveClamped(_committedDirection * shape.lunge);
+            Vector3 center = transform.position + _committedDirection * shape.forwardOffset;
             Vector3 toPlayer = _targetPlayer.transform.position - center;
             toPlayer.y = 0f;
-            if (toPlayer.magnitude <= hitRadius)
+            if (toPlayer.magnitude <= shape.hitRadius)
             {
                 _targetPlayer.ReceiveIncomingAttack(_def.attackDamage, _def.displayName, _health, out _);
             }
@@ -294,10 +324,7 @@ namespace Miscast.Game
 
         private void MoveClamped(Vector3 delta)
         {
-            Vector3 p = transform.position + new Vector3(delta.x, 0f, delta.z);
-            p.x = Mathf.Clamp(p.x, -_arenaHalfExtent, _arenaHalfExtent);
-            p.z = Mathf.Clamp(p.z, -_arenaHalfExtent, _arenaHalfExtent);
-            transform.position = p;
+            transform.position = SolidObstacle.Move(transform.position, delta, _health.BodyRadius, _arenaHalfExtent);
         }
 
         private void OnStaggerRequested(float duration)
@@ -378,9 +405,6 @@ namespace Miscast.Game
             ring.name = "Visual_DangerRing";
             SafeMaterialUtil.RemoveColliderSafe(ring);
             ring.transform.SetParent(transform, false);
-            ring.transform.localPosition = new Vector3(0f, 0.04f, 0.9f);
-            float ringSize = (_def != null && (_def.role == EnemyRole.BiomeBoss || _def.role == EnemyRole.MidBoss)) ? 6.2f : 3.4f;
-            ring.transform.localScale = new Vector3(ringSize, 0.02f, ringSize);
             _groundDangerRingRenderer = ring.GetComponent<Renderer>();
             _groundDangerRingRenderer.material = SafeMaterialUtil.CreateRuntimeMaterial(new Color(0.86f, 0.24f, 0.18f, 0.55f));
             ring.SetActive(false);
@@ -409,7 +433,7 @@ namespace Miscast.Game
 
             if (_groundDangerRingRenderer != null)
             {
-                bool showRing = tel && (_def == null || _def.role != EnemyRole.Zoner);
+                bool showRing = tel && !NextAttackIsRanged;
                 _groundDangerRingRenderer.gameObject.SetActive(showRing);
             }
 
