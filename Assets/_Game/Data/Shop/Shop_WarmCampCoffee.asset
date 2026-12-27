@@ -18,3 +18,4 @@ MonoBehaviour:
   itemKind: 0
   coinCost: 40
   effectValue: 0.4
+  tablePrefab: {fileID: 1380107414325618356, guid: b4dccef0228c48e45b279f0dc9148a15, type: 3}

@@ -35,5 +35,9 @@ namespace Miscast.Game
         [Header("M2 Spirit Boons & Shop Catalog")]
         public List<BoonDefinitionSO> boonPool = new List<BoonDefinitionSO>();
         public List<MerchantItemSO> merchantItems = new List<MerchantItemSO>();
+        [Tooltip("Empty: a capsule stands in for the merchant.")]
+        public GameObject merchantSpritePrefab;
+        [Tooltip("Empty: a plain block stands in for the cart.")]
+        public GameObject merchantCartPrefab;
     }
 }

@@ -202,6 +202,37 @@ namespace Miscast.Game.Tests
         }
 
         [Test]
+        public void MerchantSprite_BiomeUsesFullResolutionSheets()
+        {
+            var biome = AssetDatabase.LoadAssetAtPath<BiomeDefinitionSO>($"{M2AssetAndSceneBuilder.DataPath}/Biome1_WitheredForest.asset");
+            Assert.IsNotNull(biome.merchantSpritePrefab);
+            var clips = new SerializedObject(biome.merchantSpritePrefab.GetComponent<NpcSpriteAnimator>());
+            foreach (string clip in new[] { "idle", "wave" })
+            {
+                var sheet = (Texture2D)clips.FindProperty(clip + ".sheet").objectReferenceValue;
+                Assert.IsNotNull(sheet, clip);
+                Assert.AreEqual(clips.FindProperty(clip + ".columns").intValue * 256, sheet.width, clip);
+                Assert.AreEqual(8 * 256, sheet.height, clip);
+            }
+        }
+
+        [Test]
+        public void ShopProps_UseFullResolutionSheets()
+        {
+            var biome = AssetDatabase.LoadAssetAtPath<BiomeDefinitionSO>($"{M2AssetAndSceneBuilder.DataPath}/Biome1_WitheredForest.asset");
+            Vector2Int SheetSize(GameObject prefab)
+            {
+                Texture sheet = prefab.GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_BaseMap");
+                return new Vector2Int(sheet.width, sheet.height);
+            }
+            Assert.AreEqual(new Vector2Int(608, 608), SheetSize(biome.merchantCartPrefab));
+            foreach (MerchantItemSO item in biome.merchantItems)
+            {
+                Assert.AreEqual(new Vector2Int(640, 320), SheetSize(item.tablePrefab), item.itemId);
+            }
+        }
+
+        [Test]
         public void Hero3DAndSpriteBaker_GeneratesTransparentSliced8DirSheets()
         {
             GameObject heroPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(M2AssetAndSceneBuilder.HeroPrefabPath);

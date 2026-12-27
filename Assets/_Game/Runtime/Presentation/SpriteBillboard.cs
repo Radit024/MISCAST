@@ -83,9 +83,9 @@ namespace Miscast.Game
             return true;
         }
 
-        public static Vector4 CellSt(int columns, int frame, int direction)
+        public static Vector4 CellSt(int columns, int frame, int direction, int rows = DirectionCount)
         {
-            return new Vector4(1f / columns, 1f / DirectionCount, (float)frame / columns, 1f - (direction + 1f) / DirectionCount);
+            return new Vector4(1f / columns, 1f / rows, (float)frame / columns, 1f - (direction + 1f) / rows);
         }
 
         /// <summary>Upright above the feet, flat on the floor below them. Local -Z points at the camera.</summary>

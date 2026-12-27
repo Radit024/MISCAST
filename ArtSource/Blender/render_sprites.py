@@ -1,6 +1,6 @@
 """
-Bake a Hades-look character to 8-direction sprite sheets for Unity (GDD D-007).
-    blender --background Hades/Hero_Miscast.blend --python render_sprites.py -- <temp folder> [Clip ...]   render frames
+Bake a character to 8-direction sprite sheets for Unity (GDD D-007).
+    blender --background Anime/Hero_Miscast_Anime.blend --python render_sprites.py -- <temp folder> [Clip ...]   render frames
     python render_sprites.py Hero_Miscast <temp folder>                                                   pack the sheets
 Rows from the top: S, SW, W, NW, N, NE, E, SE as seen on screen. Columns are frames.
 """
@@ -24,11 +24,14 @@ def every(first, last, step=1):
 # clips: sheet name -> (action, frames, fps). The last key of a loop repeats the first and is left out.
 # attack: (contact, hold) columns of the Attack sheet: the hit lands on contact, the pose is held on hold
 # ranged: the same for bosses that alternate a blow with a volley (Telegraph2, Attack2)
+# chin: degrees the head tips back, so that the steep camera sees the face and not only the hair
 # ppu: pixels per metre, 96 unless given. Bosses use 72: still sharper than a 1080p screen, at half the memory
 CHARACTERS = {
-    "Hero_Miscast": dict(cell=320, ground=0.20, clips={
+    "Hero_Miscast": dict(cell=320, ground=0.20, chin=24, clips={
         "Idle": ("Hero_Idle", *every(1, 35, 2)), "Run": ("Hero_Run", *every(1, 20)),
         "Slash": ("Hero_Slash", *every(1, 18)), "Dash": ("Hero_Dash", *every(1, 12))}),
+    "NPC_Merchant": dict(cell=256, ground=0.22, chin=20, clips={
+        "Idle": ("Merchant_Idle", *every(1, 47, 3)), "Wave": ("Merchant_WaveTalk", *every(1, 44, 2))}),
     "Enemy_Rootcrawler": dict(cell=240, ground=0.28, attack=(3, 6), clips={
         "Idle": ("Rootcrawler_Idle", *every(1, 30, 3)), "Move": ("Rootcrawler_Run", *every(1, 16)),
         "Telegraph": ("Rootcrawler_Telegraph", *every(1, 8)), "Attack": ("Rootcrawler_Attack", *every(1, 15)),
@@ -60,10 +63,10 @@ CHARACTERS = {
 
 
 def setup(character):
-    global CHARACTER, CELL, PIVOT, CLIPS, ATTACK, RANGED, PPU, OUT
+    global CHARACTER, CELL, PIVOT, CLIPS, ATTACK, RANGED, PPU, CHIN, OUT
     c = CHARACTERS[character]
     CHARACTER, CELL, PIVOT, CLIPS, ATTACK = character, c["cell"], (0.5, c["ground"]), c["clips"], c.get("attack")
-    RANGED, PPU = c.get("ranged"), c.get("ppu", 96)
+    RANGED, PPU, CHIN = c.get("ranged"), c.get("ppu", 96), c.get("chin", 0)
     OUT = os.path.normpath(os.path.join(HERE, "../../Assets/_Game/Art/Sprites", character))
 
 
@@ -91,19 +94,24 @@ def relight(mat, bpy):
 
 def render(tmp, clips):
     import bpy
-    from mathutils import Matrix, Vector as V
+    from mathutils import Matrix, Quaternion, Vector as V
     sys.path.insert(0, HERE)
     from miscast_ink import LIGHT
     sc = bpy.context.scene
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-    if not any("Plane" in o.data.attributes for o in bpy.data.objects if o.type == "MESH"):
+    painted = any("Plane" in o.data.attributes for o in bpy.data.objects if o.type == "MESH")
+    key = bpy.data.objects.get("Key")                    # the anime characters are lit by a real sun instead of painted light
+    if not painted and not key:
         raise SystemExit("This .blend is too old to relight. Rebuild it with its build script and --hades.")
+    shine = key.rotation_euler.to_matrix() if key else None
     for o in bpy.data.objects:
         if o.type == "MESH":
             if "Smear" in o.name:                        # the slash effect is drawn live in Unity, coloured by stance
                 o.hide_render = True
             if "InkContour" in o.modifiers:
                 o.modifiers["InkContour"].thickness = INK
+            if "Ink" in o.modifiers:
+                o.modifiers["Ink"].thickness *= 3
     p = math.radians(PITCH)
     suns = [n for n in (relight(m, bpy) for m in bpy.data.materials if m.node_tree) if n]
     cam = sc.camera
@@ -115,14 +123,21 @@ def render(tmp, clips):
     sc.render.image_settings.color_mode = "RGBA"
     sc.eevee.taa_render_samples = 16
     for clip in clips:
-        arm.animation_data.action = bpy.data.actions[CLIPS[clip][0]]
         for f in frames(clip):
+            arm.animation_data.action = bpy.data.actions[CLIPS[clip][0]]
             sc.frame_set(f)
+            if CHIN:
+                arm.animation_data.action = None         # the pose stays, and rendering no longer resets it
+                head = arm.pose.bones.get("Head") or arm.pose.bones["J_Bip_C_Head"]
+                side = head.bone.matrix_local.to_3x3().inverted() @ V((1, 0, 0))
+                head.rotation_quaternion = head.rotation_quaternion @ Quaternion(side, math.radians(-CHIN))
             for k in range(8):
                 turn = Matrix.Rotation(math.radians(45 * k), 3, "Z")     # orbit the camera and light, not the model
                 d = turn @ V((0, -math.cos(p), math.sin(p)))
                 cam.rotation_quaternion = rot = (-d).to_track_quat("-Z", "Y")
                 cam.location = rot @ V((0, 1, 0)) * ((0.5 - PIVOT[1]) * CELL / PPU) + d * 20
+                if key:
+                    key.rotation_euler = (turn @ shine).to_euler()
                 for n in suns:
                     for i, x in enumerate(turn @ LIGHT):
                         n.inputs[i].default_value = x
@@ -164,7 +179,7 @@ def pack(tmp):
 if "--" in sys.argv:
     import bpy
     a = sys.argv[sys.argv.index("--") + 1:]
-    setup(os.path.splitext(os.path.basename(bpy.data.filepath))[0])
+    setup(os.path.splitext(os.path.basename(bpy.data.filepath))[0].replace("_Anime", ""))
     render(a[0], a[1:] or list(CLIPS))
 else:
     setup(sys.argv[1])

@@ -325,7 +325,9 @@ namespace Miscast.Game
                 _player,
                 () => RunCoins,
                 cost => { RunCoins = Mathf.Max(0, RunCoins - cost); eventBus?.RunStateChanged?.Invoke(); },
-                () => OpenBoonDraft(PickDeterministicPatron(_currentRunSeed, _currentRoomNumber, 777), RunPhaseState.InMerchantRoom));
+                () => OpenBoonDraft(PickDeterministicPatron(_currentRunSeed, _currentRoomNumber, 777), RunPhaseState.InMerchantRoom),
+                biomeDefinition != null ? biomeDefinition.merchantSpritePrefab : null,
+                biomeDefinition != null ? biomeDefinition.merchantCartPrefab : null);
 
             // Boss gate open immediately in Merchant room (merchant/design.md Rule 2)
             CreateDoorPad(new Vector3(0f, 0.05f, arenaHalfExtent - 1.5f), RoomRewardKind.BossChamber, "Gerbang Boss: Titania, Arch-Dryad yang Layu");

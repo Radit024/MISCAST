@@ -19,5 +19,7 @@ namespace Miscast.Game
         public MerchantItemKind itemKind = MerchantItemKind.WarmCampCoffeeHeal;
         public int coinCost = 40;
         public float effectValue = 0.40f;
+        [Tooltip("Display table with states stocked and sold out. Empty: a plain pedestal stands in.")]
+        public GameObject tablePrefab;
     }
 }

@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.join(PROJECT_ROOT, "Tools", "BlenderConnector"))
 import miscast_blender_core as core  # noqa: E402
 
 import miscast_hd as hd  # noqa: E402
+import miscast_anime as anime_style  # noqa: E402
 import miscast_ink as ink_style  # noqa: E402
 
 V = Vector
@@ -525,12 +526,13 @@ class Collector:
 # ------------------------------------------------------------------- model
 
 class Model:
-    def __init__(self, name, scale=1.0):
+    def __init__(self, name, scale=1.0, anime=False):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.name = name
         self.scale = scale
         self.grow = 1.0          # uniform enlargement applied when building
-        self.heroic = False      # long-limbed, small-headed proportions in the Hades look
+        self.heroic = False      # stylised proportions with --hades, see _proportions
+        self.anime = anime and HADES     # clean cel look and large head for humans, see miscast_anime.py
         self.layout = None       # {object: (x, y, z)} display positions for prop sets
         self.mats = {}
         self.parts = []
@@ -543,7 +545,9 @@ class Model:
 
     # -- materials
     def material(self, key, name, color, glow=0.0, metallic=0.0, rough=0.85, shadow=(0.34, 0.32, 0.42)):
-        if HADES:
+        if self.anime:
+            self.mats[key] = anime_style.material(name, color, glow, ink_style.RIM.get(self.name, "#D8E6F0"))
+        elif HADES:
             self.mats[key] = ink_style.material(name, color, glow, metallic, rough, self.scale, ink_style.RIM.get(self.name, "#D8E6F0"))
         elif HD:
             self.mats[key] = hd.material(name, color, glow, metallic, rough, self.scale)
@@ -551,10 +555,10 @@ class Model:
             self.mats[key] = cel_material(name, color, glow, metallic, rough, shadow)
 
     # -- parts
-    def add(self, g, mat, w=None, obj="Body", tint=None, flat=False, ao=1.0):
-        """mat: key or f(centre, normal)->key. w: bone name or list of candidate bones."""
+    def add(self, g, mat, w=None, obj="Body", tint=None, flat=False, ao=1.0, **look):
+        """mat: key or f(centre, normal)->key. w: bone name or list of candidate bones. look: round and line, for anime models."""
         if g.f:
-            self.parts.append(dict(g=g, mat=mat, w=w, obj=obj, tint=tint, flat=flat, ao=ao))
+            self.parts.append(dict(g=g, mat=mat, w=w, obj=obj, tint=tint, flat=flat, ao=ao, **look))
         return g
 
     def mirror_add(self, g, mat, w, **kw):
@@ -571,7 +575,7 @@ class Model:
 
     def build(self, paint=True):
         if self.heroic and HADES:
-            self._heroic()
+            self._proportions(*((1.13, -0.13, -0.03, 1.28, 1.24, 1.26, 0.915, 1.0) if self.anime else (1.10, -0.15, 0.12, 0.86, 0.90, 0.93, 0.965, 1.14)))
         if self.grow != 1.0:
             for p in self.parts:
                 p["g"] = p["g"].moved(scale=self.grow)
@@ -582,6 +586,9 @@ class Model:
         whole = join([p["g"] for p in self.parts])
         bvh = BVHTree.FromPolygons(whole.v, whole.f)
         top = max(c.z for c in whole.v)
+        if self.anime:
+            locks = join([p["g"] for p in self.parts if p["mat"] == "hair"])
+            self.hair_bvh = BVHTree.FromPolygons(locks.v, locks.f)
         if self.bones:
             self._build_armature()
         for oname, parts in groups.items():
@@ -593,24 +600,29 @@ class Model:
         tris = sum(core._mesh_triangle_count(o.data) for o in self.objects if o.type == "MESH")
         print(f"[kit] {self.name}: {tris} tris, height {top:.2f}")
 
-    def _heroic(self):
-        """Longer legs, narrower waist, broader chest, smaller head, larger hands. Same overall height."""
+    def _proportions(self, leg, waist, chest, hx, hy, hz, size, hand):
+        """Stretch the figure: leg length, waist and chest width, head size, overall size, hand size."""
+        lift = 0.93 * (leg - 1)
+
+        def swell(z):
+            return waist * math.exp(-((z - 1.07) / 0.10) ** 2) + chest * math.exp(-((z - 1.36) / 0.09) ** 2)
+
         def body(c):
-            z = c.z * 1.10 if c.z < 0.93 else c.z + 0.093
-            k = -0.15 * math.exp(-((c.z - 1.07) / 0.10) ** 2) + 0.12 * math.exp(-((c.z - 1.36) / 0.09) ** 2)
-            return V((c.x + math.copysign(min(abs(c.x), 0.20), c.x) * k, c.y * (1 + 0.6 * k), z)) * 0.965
+            k = swell(c.z)
+            return V((c.x + math.copysign(min(abs(c.x), 0.20), c.x) * k, c.y * (1 + 0.6 * k), c.z * leg if c.z < 0.93 else c.z + lift)) * size
 
         def head(c):
-            return V((c.x * 0.86, c.y * 0.90, 1.46 + (c.z - 1.46) * 0.93 + 0.093)) * 0.965
+            return V((c.x * hx, c.y * hy, 1.46 + (c.z - 1.46) * hz + lift)) * size
+
         def unbody(c):
-            z = c.z / 0.965
-            z = z / 1.10 if z < 1.023 else z - 0.093
-            k = -0.15 * math.exp(-((z - 1.07) / 0.10) ** 2) + 0.12 * math.exp(-((z - 1.36) / 0.09) ** 2)
-            x = abs(c.x) / 0.965
-            return V((math.copysign(x / (1 + k) if x < 0.20 * (1 + k) else x - 0.20 * k, c.x), c.y / 0.965 / (1 + 0.6 * k), z))
+            z = c.z / size
+            z = z / leg if z < 0.93 * leg else z - lift
+            k = swell(z)
+            x = abs(c.x) / size
+            return V((math.copysign(x / (1 + k) if x < 0.20 * (1 + k) else x - 0.20 * k, c.x), c.y / size / (1 + 0.6 * k), z))
 
         def unhead(c):
-            return V((c.x / 0.965 / 0.86, c.y / 0.965 / 0.90, (c.z / 0.965 - 0.093 - 1.46) / 0.93 + 1.46))
+            return V((c.x / size / hx, c.y / size / hy, (c.z / size - lift - 1.46) / hz + 1.46))
         top = ("Head", "Neck")
         for p in self.parts:
             w = p["w"]
@@ -621,8 +633,9 @@ class Model:
                     p[key] = (lambda c, n, f=p[key], b=back: f(b(c), n))
             g = p["g"]
             if w in ("Hand.L", "Hand.R") and len(g.v) > 300:
-                g = g.moved(scale=1.14, pivot=GRIP_L if w == "Hand.L" else GRIP_R)
+                g = g.moved(scale=hand, pivot=GRIP_L if w == "Hand.L" else GRIP_R)
             p["g"] = Geo([fn(c) for c in g.v], g.f, g.flow())
+        self.head_at = head(anime_style.HEAD) if self.anime else None
         self.bones = {k: ((head if k in top else body)(h), (head if k in top else body)(t), q) for k, (h, t, q) in self.bones.items()}
 
     def _build_armature(self):
@@ -641,7 +654,7 @@ class Model:
 
     def _build_object(self, oname, parts, bvh, top, paint):
         verts, faces, fmat, fflat, vw, vp, keys = [], [], [], [], [], [], []
-        flow, lit, occl, plane = [], [], [], []
+        flow, lit, occl, plane, line = [], [], [], [], []
         dirs = _hemisphere(18)
         reach = 0.22 * self.scale
         rnd = V((3.1, 7.7, 1.3))
@@ -655,7 +668,7 @@ class Model:
             pick = None
             if HADES and callable(part["mat"]):          # decide colours before the planes move the seam
                 pick = [part["mat"](f.calc_center_median() / self.grow, f.normal) for f in bm.faces]
-            if HD:
+            if HD and not self.anime:
                 push = []
                 for v in bm.verts:
                     m = part["mat"]
@@ -670,7 +683,22 @@ class Model:
             if HADES:
                 import numpy as np
                 nr = np.array([v.normal[:] for v in bm.verts], dtype=np.float32)
-                if len(bm.verts) > 500 and not part["flat"]:
+                if self.anime:
+                    if len(bm.verts) > 800:              # calm normals: two-tone shading turns any noise into blotches
+                        e = np.array([(q.verts[0].index, q.verts[1].index) for q in bm.edges])
+                        for _ in range(7):
+                            acc = nr * 2
+                            np.add.at(acc, e[:, 0], nr[e[:, 1]])
+                            np.add.at(acc, e[:, 1], nr[e[:, 0]])
+                            nr = acc / np.maximum(np.linalg.norm(acc, axis=1, keepdims=True), 1e-9)
+                    w = part.get("line", 1.0)
+                    line += w if isinstance(w, list) else [w] * len(bm.verts)
+                    if part.get("round"):
+                        k = part["round"]
+                        away = np.array([(v.co - self.head_at).normalized()[:] for v in bm.verts], dtype=np.float32)
+                        nr = nr * (1 - k) + away * k
+                        nr /= np.linalg.norm(nr, axis=1, keepdims=True)
+                elif len(bm.verts) > 500 and not part["flat"]:
                     pos = np.array([v.co[:] for v in bm.verts], dtype=np.float32)
                     pn, pos = ink_style.planes(pos, nr, 0.052 * self.scale * part.get("facet", 1.0), len(bm.verts))
                     for v, c in zip(bm.verts, pos):
@@ -683,7 +711,10 @@ class Model:
                 flow.extend(v[lay])
                 vw.append(soft[v.index] if soft else self._weights(v.co, part["w"]))
                 if HADES:
-                    occl.append(_occlusion(v.co, v.normal, bvh, dirs, reach, self.scale) * min(1.0, part["ao"]))
+                    occl.append(_occlusion(v.co, v.normal, bvh, dirs, reach, self.scale) * min(1.0, part["ao"]) if part["ao"] else 0.0)
+                    if part.get("cast") and v.normal.y < -0.3:      # fringe shadow on the forehead, the one cast shadow anime faces keep
+                        rays = [V((0.10 + 0.05 * i, -0.55, 0.80 + 0.07 * j)).normalized() for i in (-2, -1, 0, 1, 2) for j in (-1, 0, 1)]
+                        occl[-1] = 3.0 * sum(self.hair_bvh.ray_cast(v.co + v.normal * 0.004, d, 0.034)[0] is not None for d in rays) / len(rays)
                     t = part["tint"](v.co, v.normal) if part["tint"] else (1, 1, 1)
                     vp.append(tuple(0.45 + 0.55 * x for x in t))
                     continue
@@ -713,6 +744,8 @@ class Model:
                 me.attributes.new("Lit", "FLOAT", "POINT").data.foreach_set("value", lit)
                 me.attributes.new("Plane", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", plane)   # lets render_sprites.py relight each direction
                 me.attributes.new("Occ", "FLOAT", "POINT").data.foreach_set("value", occl)
+                if self.anime:
+                    me.attributes.new("Line", "FLOAT", "POINT").data.foreach_set("value", line)
             at = me.color_attributes["Paint"]
         me.color_attributes.active_color = at
         me.color_attributes.render_color_index = 0
@@ -728,11 +761,12 @@ class Model:
                     vgs[n].add([i], x, "REPLACE")
         self.objects.append(ob)
 
-    def _soft_weights(self, bm, w, steps=36):
+    def _soft_weights(self, bm, w, steps=None):
         """Distance weights relaxed over the mesh so dense skins bend instead of tearing."""
         import numpy as np
         names = list(self.bones)
         n = len(bm.verts)
+        steps = steps or (90 if self.anime else 36)
         a = np.zeros((n, len(names)))
         for v in bm.verts:
             for b, x in self._weights(v.co, w):

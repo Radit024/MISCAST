@@ -1,0 +1,23 @@
+{
+  "characterId": "NPC_Merchant",
+  "cell": 256,
+  "pixelsPerUnit": 96,
+  "pivotX": 0.5,
+  "pivotY": 0.22,
+  "pitchDegrees": 38.0,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "NPC_Merchant_Idle.png",
+      "columns": 16,
+      "fps": 10.0
+    },
+    {
+      "name": "Wave",
+      "file": "NPC_Merchant_Wave.png",
+      "columns": 22,
+      "fps": 15.0
+    }
+  ],
+  "height": 1.89
+}

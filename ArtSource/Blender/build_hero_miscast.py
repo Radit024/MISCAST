@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from miscast_model_kit import *  # noqa: E402,F403
+import miscast_anime as anime  # noqa: E402
 
 
 def sword():
@@ -32,31 +33,18 @@ def sword():
     return b, steel, grip
 
 
-def main():
-    m = Model("Hero_Miscast")
-    M = m.material
-    M("maroon", "Mat_Hero_MaroonTorso", "#66242A" if HADES else "#7E262B")
-    M("navy", "Mat_Hero_NavySleeves", "#22324D")
-    M("skin", "Mat_Hero_Skin", "#CA9675")
-    M("hair", "Mat_Hero_DarkHair", "#181A20")
-    M("frame", "Mat_Hero_GlassesFrame", "#121418")
-    M("lens", "Mat_Hero_GlassesLens", "#8FB4CA", metallic=0.1, rough=0.3)
-    M("sclera", "Mat_Hero_EyeSclera", "#E4E8EC")
-    M("jeans", "Mat_Hero_Jeans", "#283342")
-    M("boots", "Mat_Hero_Boots", "#3C2D24")
-    M("sole", "Mat_Hero_BootSole", "#1A1715")
-    M("steel", "Mat_Sword_Steel", "#C6D0DA", metallic=0.5, rough=0.35)
-    M("grip", "Mat_Sword_Grip", "#2E241E")
-    m.heroic = True
-    b = humanoid_bones()
-    if HADES:
-        M("fire", "Mat_Hero_FoxfireGlow", "#FF7A22", glow=4)
-        M("white", "Mat_Hero_SmearCoreGlow", "#FFE2B0", glow=4)
-        b["Smear"] = ((0, 0, 1.12), (0, 0, 1.40), "Root")
-    m.rig(b)
-    B = dict(obj="Hero_Body")
+def raglan(sw):
+    """Cut a clean colour edge along the raglan seam. Returns the mesh and its colour rule."""
+    seam_p, seam_n = V((0.082, 0, 1.455)), V((0.245, 0, 0.088)).normalized()
+    sw = cut(sw, seam_p, seam_n, lambda c: c.x > 0.02)
+    sw = cut(sw, (-seam_p.x, 0, seam_p.z), (-seam_n.x, 0, seam_n.z), lambda c: c.x < -0.02)
+    return sw, (lambda c, n: "navy" if (V((abs(c.x), 0, c.z)) - seam_p).dot(seam_n) > 0 else "maroon")
 
-    # Sweater: one skin, coloured along a clean diagonal raglan seam.
+
+SLEEVED = ["Hips", "Spine", "Chest", "UpperArm.L", "LowerArm.L", "UpperArm.R", "LowerArm.R"]
+
+
+def sweater(m, B):
     torso = tube([(0, 0.010, 0.955), (0, 0.010, 1.00), (0, 0.004, 1.12), (0, -0.004, 1.27), (0, 0.002, 1.38), (0, 0.010, 1.455)],
                  [(0.168, 0.118), (0.182, 0.130), (0.176, 0.124), (0.196, 0.132), (0.172, 0.108), (0.076, 0.074)], seg=20, round_caps=False)
     arm = tube([(0.115, 0.004, 1.418), (0.190, 0.004, 1.392), (0.272, 0.008, 1.290), (0.350, 0.012, 1.192), (0.424, 0.0, 1.096), (0.480, -0.012, 1.026)],
@@ -69,25 +57,104 @@ def main():
         tube([(0.165, 0.070, 1.255), (0.090, 0.122, 1.205), (0.020, 0.124, 1.225)], [0.004, 0.012, 0.004], seg=6),
     ])
     sw = fuse(torso + (arm + folds).both(), 0.0105, 4, 7000)
-    seam_p, seam_n = V((0.082, 0, 1.455)), V((0.245, 0, 0.088)).normalized()
-    sw = cut(sw, seam_p, seam_n, lambda c: c.x > 0.02)
-    sw = cut(sw, (-seam_p.x, 0, seam_p.z), (-seam_n.x, 0, seam_n.z), lambda c: c.x < -0.02)
-    m.add(sw, lambda c, n: "navy" if (V((abs(c.x), 0, c.z)) - seam_p).dot(seam_n) > 0 else "maroon",
-          ["Hips", "Spine", "Chest", "UpperArm.L", "LowerArm.L", "UpperArm.R", "LowerArm.R"], **B)
+    sw, colour = raglan(sw)
+    m.add(sw, colour, SLEEVED, **B)
     m.add(tube([(0, 0.010, 0.935), (0, 0.010, 0.985)], [(0.186, 0.134), (0.190, 0.138)], seg=26, sub=3, round_caps=False), "maroon", ["Hips", "Spine"],
           tint=lambda c, n: (0.72, 0.68, 0.70), **B)
     m.add(tube([(0.078 * math.sin(a), 0.010 - 0.076 * math.cos(a), 1.460 - 0.006 * math.cos(a)) for a in [k * math.pi / 6 for k in range(12)]],
                (0.014, 0.018), seg=8, sub=2, closed=True), "navy", ["Chest", "Neck"], **B)
     m.mirror_add(tube([(0.466, -0.010, 1.044), (0.500, -0.017, 1.002)], [(0.048, 0.050), (0.040, 0.043)], seg=16, sub=2), "navy", "LowerArm.L",
                  tint=lambda c, n: (0.74, 0.74, 0.78), **B)
-    m.mirror_add(fist_left(), "skin", "Hand.L", **B)
+
+
+def anime_sweater(m, B):
+    """Loose knit over a slim build: it blouses over a ribbed hem and bunches at the elbows and cuffs."""
+    torso = tube([(0, 0.010, 0.948), (0, 0.010, 0.972), (0, 0.009, 1.01), (0, 0.006, 1.12), (0, 0.000, 1.26), (0, 0.004, 1.37), (0, 0.010, 1.425), (0, 0.012, 1.455)],
+                 [(0.160, 0.118), (0.174, 0.130), (0.177, 0.130), (0.160, 0.112), (0.166, 0.110), (0.148, 0.092), (0.108, 0.078), (0.060, 0.060)], seg=24, round_caps=False)
+    arm = anime.Limb([(0.095, 0.006, 1.398), (0.158, 0.004, 1.372), (0.215, 0.005, 1.327), (0.285, 0.008, 1.268), (0.352, 0.012, 1.188), (0.412, 0.002, 1.112), (0.458, -0.008, 1.054), (0.486, -0.014, 1.019)],
+                     [(0.044, 0.052), (0.053, 0.058), (0.052, 0.057), (0.048, 0.052), (0.045, 0.049), (0.047, 0.050), (0.046, 0.048), (0.033, 0.035)])
+    g = fuse(torso + arm.geo.both(), 0.0086, 4, 16000)
+    r = arm.ring
+    f = [(r(0.52, -130, 40, 0.03), 0.011, 0.0060), (r(0.57, 60, -110, 0.03), 0.011, 0.0065), (r(0.63, -120, 50, -0.02), 0.010, 0.0050), (r(0.48, 60, -60, 0.05), 0.012, 0.0040),
+         (r(0.80, -120, 70, 0.03), 0.010, 0.0055), (r(0.86, 100, -80, 0.03), 0.009, 0.0060), (r(0.79, 90, 230, 0.03), 0.010, 0.0050), (r(0.33, 150, 40, 0.06), 0.014, 0.0040),
+         ([(0.196, -0.045, 1.315), (0.155, -0.090, 1.290), (0.100, -0.115, 1.285)], 0.013, 0.0060), ([(0.186, -0.055, 1.275), (0.150, -0.090, 1.240), (0.105, -0.110, 1.215)], 0.013, 0.0055),
+         ([(0.190, 0.060, 1.310), (0.140, 0.095, 1.270), (0.080, 0.110, 1.255)], 0.014, 0.0055),
+         ([(0.168, -0.030, 1.055), (0.135, -0.085, 1.030), (0.070, -0.115, 1.022)], 0.012, 0.0060), ([(0.172, 0.010, 1.095), (0.140, -0.070, 1.075), (0.095, -0.100, 1.080)], 0.012, 0.0045),
+         ([(0.165, 0.050, 1.050), (0.110, 0.115, 1.025), (0.030, 0.130, 1.030)], 0.013, 0.0060), ([(0.020, -0.122, 1.000), (0.075, -0.118, 0.996), (0.120, -0.095, 1.004)], 0.010, 0.0050)]
+    sw, colour = raglan(anime.fold(g, f))
+    m.add(sw, colour, SLEEVED, ao=0.7, **B)
+    sf = Surface(sw)
+    for s in (1, -1):
+        flip = (lambda pts: [(s * x, y, z) for x, y, z in pts])
+        sleeve = ["Chest", f"UpperArm.{'L' if s > 0 else 'R'}", f"LowerArm.{'L' if s > 0 else 'R'}"]
+        for y in (-0.2, 0.2):
+            anime.ink(m, sf, "seam", SLEEVED, [tuple(sf.hit((s * x, y, z), (0, -y, 0))[0]) for x, z in ((0.088, 1.438), (0.103, 1.397), (0.119, 1.352), (0.133, 1.313))], 0.0017, **B)
+        anime.ink(m, sf, "seam", sleeve, flip(r(0.555, 40, -90, 0.03)), 0.0020, **B)
+        anime.ink(m, sf, "seam", sleeve, flip(r(0.845, 80, -60, 0.03)), 0.0020, **B)
+        anime.ink(m, sf, "seam", ["Hips", "Spine", "Chest"], flip([(0.160, -0.045, 1.040), (0.130, -0.088, 1.020), (0.085, -0.110, 1.014)]), 0.0020, **B)
+    m.add(anime.ribbed([(0, 0.010, 0.912), (0, 0.010, 0.922), (0, 0.010, 0.948), (0, 0.010, 0.966)], [(0.171, 0.129), (0.176, 0.133), (0.176, 0.133), (0.168, 0.126)], 34, 0.0018, sub=3, round_caps=False), "maroon", ["Hips", "Spine"],
+          tint=lambda c, n: (0.74, 0.70, 0.72), ao=0.3, **B)
+    m.add(tube([(0.063 * math.sin(a), 0.012 - 0.062 * math.cos(a), 1.458 - 0.008 * math.cos(a)) for a in [k * math.pi / 8 for k in range(16)]], (0.0085, 0.0150), seg=12, sub=3, closed=True, up=(0, 0, 1)),
+          "navy", ["Chest", "Neck"], ao=0.3, **B)
+    m.mirror_add(anime.ribbed([(0.474, -0.012, 1.034), (0.482, -0.013, 1.024), (0.501, -0.017, 1.000), (0.507, -0.018, 0.992)], [(0.034, 0.036), (0.036, 0.038), (0.031, 0.034), (0.027, 0.030)], 16, 0.0012, sub=3, round_caps=False), "navy", "LowerArm.L",
+                 tint=lambda c, n: (0.76, 0.76, 0.80), ao=0.3, **B)
+
+
+def main():
+    m = Model("Hero_Miscast", anime=True)
+    M = m.material
+    M("maroon", "Mat_Hero_MaroonTorso", "#7C2831" if HADES else "#7E262B")
+    M("navy", "Mat_Hero_NavySleeves", "#2E4672" if HADES else "#22324D")
+    M("skin", "Mat_Hero_Skin", "#F0C3A2" if HADES else "#CA9675")
+    M("hair", "Mat_Hero_DarkHair", "#262A3C" if HADES else "#181A20")
+    M("frame", "Mat_Hero_GlassesFrame", "#121418")
+    M("lens", "Mat_Hero_GlassesLens", "#8FB4CA", metallic=0.1, rough=0.3)
+    M("sclera", "Mat_Hero_EyeSclera", "#E4E8EC")
+    M("jeans", "Mat_Hero_Jeans", "#46597A" if HADES else "#283342")
+    M("boots", "Mat_Hero_Boots", "#6B4A35" if HADES else "#3C2D24")
+    M("sole", "Mat_Hero_BootSole", "#1A1715")
+    M("steel", "Mat_Sword_Steel", "#C6D0DA", metallic=0.5, rough=0.35)
+    M("grip", "Mat_Sword_Grip", "#2E241E")
+    m.heroic = True
+    b = humanoid_bones()
+    if HADES:
+        M("ink", "Mat_Hero_EyeInk", "#15131C")
+        M("iris", "Mat_Hero_IrisAmber", "#8C4A22")
+        M("irisglow", "Mat_Hero_IrisAmberLight", "#E39A45")
+        M("mouth", "Mat_Hero_MouthLine", "#8A4238")
+        M("eyeshade", "Mat_Hero_EyeShade", "#A9B0C8")
+        M("seam", "Mat_Hero_SeamInk", "#1C1E33")
+        M("denimline", "Mat_Hero_DenimInk", "#232D47")
+        M("bootline", "Mat_Hero_BootInk", "#2C1B14")
+        M("fire", "Mat_Hero_FoxfireGlow", "#FF7A22", glow=4)
+        M("white", "Mat_Hero_SmearCoreGlow", "#FFE2B0", glow=4)
+        b["Smear"] = ((0, 0, 1.12), (0, 0, 1.40), "Root")
+    m.rig(b)
+    B = dict(obj="Hero_Body")
+
+    # Sweater: one skin, coloured along a clean diagonal raglan seam.
+    if HADES:
+        anime_sweater(m, B)
+    else:
+        sweater(m, B)
+    if HADES:
+        m.add(anime.hand(relaxed=True), "skin", "Hand.L", **B)
+        m.add(anime.hand(relaxed=False).mirrored(), "skin", "Hand.R", **B)
+    else:
+        m.mirror_add(fist_left(), "skin", "Hand.L", **B)
 
     # Legs, boots, belt and scabbard.
     n0 = len(m.parts)
-    add_legs(m, "jeans")
-    add_boots(m, "boots", "sole", "steel")
-    add_face(m)
-    add_hair(m, seed=11, sweep=0.55, spike=1.25, fringe=33)
+    if HADES:
+        anime.trousers(m, "jeans", "denimline")
+        anime.boots(m, "boots", "sole", "steel", "bootline")
+        anime.glasses(m, anime.face(m, brow=0.55, sharp=0.6))
+        anime.hair(m, seed=11, part=1)
+    else:
+        add_legs(m, "jeans")
+        add_boots(m, "boots", "sole", "steel")
+        add_face(m)
+        add_hair(m, seed=11, sweep=0.55, spike=1.25, fringe=33)
     for p in m.parts[n0:]:
         p["obj"] = "Hero_Body"
     sash = [(0.182 * math.sin(a), 0.010 - 0.128 * math.cos(a), 0.892 + 0.025 * math.sin(a)) for a in [k * math.pi / 7 for k in range(14)]]
@@ -99,14 +166,15 @@ def main():
     m.add(tube([(0.244, 0.385, 0.563), (0.247, 0.425, 0.528)], [(0.011, 0.022), (0.006, 0.010)], seg=10, sub=2), "steel", "Hips", **B)
 
     # Rectangular glasses: thin rims, two glints instead of opaque lenses so the eyes stay readable.
-    for s in (1, -1):
+    for s in () if HADES else (1, -1):
         cx, y, z = s * 0.044, -0.128, 1.602
         rim = [(cx + dx * 0.031, y + abs(cx + dx * 0.031) * 0.16, z + dz * 0.021) for dx, dz in ((-1, .55), (-.65, 1), (.65, 1), (1, .55), (1, -.5), (.6, -1), (-.6, -1), (-1, -.5))]
         m.add(tube(rim, 0.0031, seg=6, sub=2, closed=True), "frame", "Head", ao=0, **B)
         m.add(tube([(s * 0.075, y + 0.012, z + 0.010), (s * 0.104, -0.05, z + 0.010), (s * 0.110, 0.022, z + 0.004)], 0.003, seg=6), "frame", "Head", ao=0, **B)
         for dx, w in ((0.010, 0.0042), (0.019, 0.0018)):
             m.add(tube([(cx + dx - 0.009, y + 0.005, z - 0.013), (cx + dx + 0.004, y + 0.006, z + 0.014)], (w, 0.0008), seg=6, sub=1), "lens", "Head", ao=0, **B)
-    m.add(tube([(-0.015, -0.126, 1.606), (0, -0.130, 1.610), (0.015, -0.126, 1.606)], 0.003, seg=6), "frame", "Head", ao=0, **B)
+    if not HADES:
+        m.add(tube([(-0.015, -0.126, 1.606), (0, -0.130, 1.610), (0.015, -0.126, 1.606)], 0.003, seg=6), "frame", "Head", ao=0, **B)
 
     # Sword, once in the hand and once as a separate pickup.
     to_hand = (lambda g: Geo([V((c.y, -(c.z + 0.085), c.x)) + V(GRIP_R) for c in g.v], g.f))

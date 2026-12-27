@@ -170,12 +170,13 @@ namespace Miscast.Game.Tests
             fangOrb.transform.position = _player.transform.position + new Vector3(0f, 0.9f, 1.4f);
             CombatProjectile fangProj = fangOrb.AddComponent<CombatProjectile>();
             fangProj.Initialize(Vector3.back, 0.05f, 12, 10.5f, null, Color.green);
+            Physics.SyncTransforms();
 
             _player.Input.InjectAttack();
             float elapsed = 0f;
             while (!fangProj.IsReflected && elapsed < 0.35f)
             {
-                elapsed += Time.deltaTime;
+                elapsed += Mathf.Min(Time.deltaTime, 0.02f); // one slow frame must not use up the whole window
                 yield return null;
             }
 
@@ -402,6 +403,78 @@ namespace Miscast.Game.Tests
             yield return WaitUntilOrTimeout(() => Object.FindAnyObjectByType<CombatProjectile>() != null, 2f);
             Assert.AreEqual("Attack2", sprite.CurrentClipName);
             Assert.That(sprite.CurrentFrame, Is.InRange(sprite.ContactFrame, sprite.ContactFrame + 1));
+        }
+
+        [UnityTest]
+        public IEnumerator MerchantSprite_WavesOnArrivalAndPurchase_AndFacesPlayer()
+        {
+            yield return BuildTestRig();
+            _biome.merchantSpritePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/NPC_Merchant_Sprite.prefab");
+            Assert.IsNotNull(_biome.merchantSpritePrefab);
+
+            _director.StartNewRun(explicitSeed: 55555);
+            _director.EnterBiomeRoom(9, null);
+            yield return null;
+            yield return null;
+
+            NpcSpriteAnimator merchant = _director.ActiveShop.GetComponentInChildren<NpcSpriteAnimator>();
+            Assert.IsNotNull(merchant);
+            Assert.AreEqual("Wave", merchant.CurrentClipName);
+            yield return WaitUntilOrTimeout(() => merchant.CurrentClipName == "Idle", 3f);
+            Assert.AreEqual("Idle", merchant.CurrentClipName);
+
+            foreach (Vector3 side in new[] { Vector3.back, Vector3.right, Vector3.left })
+            {
+                _player.transform.position = merchant.transform.parent.position + side * 3f;
+                yield return null;
+                yield return null;
+                Vector3 toPlayer = _player.transform.position - merchant.transform.parent.position;
+                Assert.AreEqual(SpriteBillboard.DirectionFor(toPlayer, Camera.main.transform.eulerAngles.y), merchant.CurrentDirection);
+            }
+
+            EnemyDefinitionSO rich = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            rich.maxHp = 10;
+            rich.coinReward = 100;
+            _director.SpawnEnemyInstance(rich, new Vector3(0f, 0f, -5f), 1f).Health.ApplyDamage(50, "GainCoins", Vector3.forward, 0f, ignoreFrontShield: true);
+            Assert.IsTrue(_director.ActiveShop.TryPurchaseSlot(2));
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Wave", merchant.CurrentClipName);
+        }
+
+        [UnityTest]
+        public IEnumerator ShopTable_ShowsSoldOutAfterPurchase_AndBlocksDash()
+        {
+            yield return BuildTestRig();
+            foreach (MerchantItemSO item in _biome.merchantItems)
+            {
+                item.tablePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Prop_ShopWhetstone_Sprite.prefab");
+                Assert.IsNotNull(item.tablePrefab);
+            }
+            _director.StartNewRun(explicitSeed: 55555);
+            _director.EnterBiomeRoom(9, null);
+            yield return null;
+
+            PropSprite[] tables = _director.ActiveShop.GetComponentsInChildren<PropSprite>();
+            Assert.AreEqual(3, tables.Length);
+            Assert.IsFalse(_director.ActiveShop.TryPurchaseSlot(2));
+            Assert.AreEqual(0, tables[2].State);
+
+            EnemyDefinitionSO rich = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            rich.maxHp = 10;
+            rich.coinReward = 100;
+            _director.SpawnEnemyInstance(rich, new Vector3(0f, 0f, -5f), 1f).Health.ApplyDamage(50, "GainCoins", Vector3.forward, 0f, ignoreFrontShield: true);
+            Assert.IsTrue(_director.ActiveShop.TryPurchaseSlot(2));
+            Assert.AreEqual(1, tables[2].State);
+            Assert.AreEqual(0, tables[0].State);
+
+            Vector3 table = tables[1].transform.parent.position;
+            _player.transform.position = table + Vector3.back * 1.8f;
+            _player.Input.SetAimOverride(Vector3.forward);
+            _player.Input.InjectDash();
+            yield return null;
+            yield return WaitUntilOrTimeout(() => !_player.IsDashing, 1f);
+            Assert.Less(_player.transform.position.z, table.z - 0.5f);
         }
 
         private HeroSpriteAnimator GiveHeroSprite()

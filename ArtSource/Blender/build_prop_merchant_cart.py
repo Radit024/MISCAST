@@ -1,7 +1,7 @@
 """
 Prop_MerchantCart: the room 9 travelling shop (merchant/design.md).
 
-The cart and its three goods are separate objects, each pivoting at its base:
+The cart, a display table and three goods are separate objects, each pivoting at its base:
 Kopi Hangat (Prop_WarmCoffee), Gulungan Kontrak Roh (Prop_SpiritScroll), Batu Asah (Prop_FlashWhetstone).
 """
 
@@ -25,7 +25,7 @@ def ring(c, r, tube_r, axis="X", seg=8, n=16):
 def main():
     m = Model("Prop_MerchantCart", 1.4)
     TOP = 0.98
-    m.layout = {"Prop_MerchantCart": (0, 0, 0), "Prop_WarmCoffee": (-0.52, -0.30, TOP), "Prop_SpiritScroll": (0.0, -0.32, TOP), "Prop_FlashWhetstone": (0.52, -0.30, TOP)}
+    m.layout = {"Prop_MerchantCart": (0, 0, 0), "Prop_WarmCoffee": (-0.52, -0.30, TOP), "Prop_SpiritScroll": (0.0, -0.32, TOP), "Prop_FlashWhetstone": (0.52, -0.30, TOP), "Prop_ShopTable": (2.35, -0.30, 0)}
     M = m.material
     M("wood", "Mat_Cart_Timber", "#6A4A30")
     M("dark", "Mat_Cart_DarkTimber", "#3C2A1E")
@@ -120,6 +120,26 @@ def main():
     m.add(box((-1.36, -0.30, 0.17), (0.38, 0.36, 0.34), (0, 0, 14), 0.014), "wood", **C)
     for z in (0.045, 0.295):
         m.add(box((-1.36, -0.30, z), (0.40, 0.38, 0.045), (0, 0, 14), 0.008), "dark", **C)
+
+    # Display table: plank top on four legs with pennants on the front and the left side.
+    T = dict(obj="Prop_ShopTable")
+    for i in range(4):
+        m.add(box((-0.3675 + i * 0.245, 0, 0.605), (0.238, 0.98, 0.055), (0, 0, rnd.uniform(-0.4, 0.4)), 0.012), "wood", tint=lambda c, n, v=rnd.uniform(0.82, 1): (v, v, v), **T)
+    for x in (-0.40, 0.40):
+        m.add(box((x, 0, 0.525), (0.045, 0.78, 0.10), bevel=0.008), "dark", **T)
+        m.add(box((0, x, 0.525), (0.78, 0.045, 0.10), bevel=0.008), "dark", **T)
+        for y in (-0.40, 0.40):
+            m.add(box((x, y, 0.29), (0.085, 0.085, 0.58), bevel=0.012), "dark", **T)
+            m.add(box((x, y, 0.10), (0.098, 0.098, 0.045), bevel=0.008), "brass", **T)
+    m.add(box((0, 0, 0.17), (0.74, 0.74, 0.035), bevel=0.008), "wood", tint=lambda c, n: (0.7, 0.7, 0.7), **T)
+    m.add(box((0, 0, 0.638), (0.70, 0.70, 0.014), bevel=0.004), "maroon", **T)
+    for i in range(4):                                  # pennants in the awning colours
+        u, col = -0.369 + i * 0.246, "maroon" if i % 2 == 0 else "cream"
+        flag = [(-0.121, 0.115), (0.121, 0.115), (0.121, -0.05), (0, -0.135), (-0.121, -0.05)]
+        m.add(slab(flag, 0.016, axis="Y", center=(u, -0.503, 0.515), bevel=0.003), col, **T)
+        m.add(slab(flag, 0.016, axis="Y", bevel=0.003).moved((-0.503, u, 0.515), (0, 0, 90)), col, **T)
+        for c in ((u, -0.512, 0.385), (-0.512, u, 0.385)):
+            m.add(ball(c, 0.020, seg=10, rings=6), "brass", ao=0.2, **T)
 
     # ---------------------------------------------------------------- goods
     K = dict(obj="Prop_WarmCoffee")

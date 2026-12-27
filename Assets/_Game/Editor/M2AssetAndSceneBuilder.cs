@@ -122,11 +122,11 @@ namespace Miscast.Game.Editor
             var shopItems = new List<MerchantItemSO>
             {
                 CreateShopItem("Shop_WarmCampCoffee", "shop_warm_coffee", "Kopi Hangat Kemah",
-                    "Memulihkan 40% HP maksimal secara instan.", MerchantItemKind.WarmCampCoffeeHeal, 40, 0.40f),
+                    "Memulihkan 40% HP maksimal secara instan.", MerchantItemKind.WarmCampCoffeeHeal, 40, 0.40f, "Prop_ShopCoffee"),
                 CreateShopItem("Shop_SpiritScroll", "shop_spirit_scroll", "Gulungan Kontrak Roh",
-                    "Membuka pemilihan 1 dari 3 Boon roh secara langsung.", MerchantItemKind.SpiritContractScroll, 65, 1f),
+                    "Membuka pemilihan 1 dari 3 Boon roh secara langsung.", MerchantItemKind.SpiritContractScroll, 65, 1f, "Prop_ShopScroll"),
                 CreateShopItem("Shop_FlashWhetstone", "shop_flash_whetstone", "Batu Asah Kilat",
-                    "Meningkatkan kerusakan dasar serangan sebesar +20% selama sisa run.", MerchantItemKind.FlashWhetstoneDamage, 55, 0.20f)
+                    "Meningkatkan kerusakan dasar serangan sebesar +20% selama sisa run.", MerchantItemKind.FlashWhetstoneDamage, 55, 0.20f, "Prop_ShopWhetstone")
             };
 
             // 4. Five Biome 1 Enemies (Swarm, Zoner, Bruiser, Room 5 Mid-Boss, Room 10 2-Phase Boss Titania)
@@ -135,6 +135,8 @@ namespace Miscast.Game.Editor
             GameObject blightedSentinelSprite = BuildOrUpdateEnemySpritePrefab("Enemy_BlightedSentinel");
             GameObject elderSentinelSprite = BuildOrUpdateEnemySpritePrefab("MidBoss_ElderSentinel");
             GameObject titaniaSprite = BuildOrUpdateEnemySpritePrefab("Boss_Titania");
+            GameObject merchantSprite = BuildSpritePrefab("NPC_Merchant", (root, info, clip, body) =>
+                root.AddComponent<NpcSpriteAnimator>().Configure(clip("Idle"), clip("Wave"), body));
             EnemyDefinitionSO swarm = CreateOrUpdateSO<EnemyDefinitionSO>($"{EnemiesPath}/Enemy_Rootcrawler.asset", e =>
             {
                 e.enemyId = "rootcrawler";
@@ -252,6 +254,8 @@ namespace Miscast.Game.Editor
                 b.biomeBossEnemy = bossTitania;
                 b.boonPool = boons;
                 b.merchantItems = shopItems;
+                b.merchantSpritePrefab = merchantSprite;
+                b.merchantCartPrefab = BuildPropSpritePrefab("Prop_MerchantCart");
             });
 
             // 6. Pre-bake M2_Biome1_WitheredForest.unity Scene
@@ -360,8 +364,10 @@ namespace Miscast.Game.Editor
             string desc,
             MerchantItemKind kind,
             int cost,
-            float value)
+            float value,
+            string tableId)
         {
+            GameObject table = BuildPropSpritePrefab(tableId);
             return CreateOrUpdateSO<MerchantItemSO>($"{ShopPath}/{fileName}.asset", m =>
             {
                 m.itemId = id;
@@ -370,6 +376,7 @@ namespace Miscast.Game.Editor
                 m.itemKind = kind;
                 m.coinCost = cost;
                 m.effectValue = value;
+                m.tablePrefab = table;
             });
         }
 
@@ -404,6 +411,7 @@ namespace Miscast.Game.Editor
 
             public string characterId;
             public int cell;
+            public int rows = SpriteBillboard.DirectionCount;
             public float pixelsPerUnit;
             public float pivotX;
             public float pivotY;
@@ -423,6 +431,12 @@ namespace Miscast.Game.Editor
                 Material smear = GetOrCreateSpriteMaterial("Hero_SlashSmear", body.sharedMaterial.shader, zWrite: false);
                 root.AddComponent<HeroSpriteAnimator>().Configure(clip("Idle"), clip("Run"), clip("Slash"), clip("Dash"), body, smear);
             });
+        }
+
+        private static GameObject BuildPropSpritePrefab(string propId)
+        {
+            return BuildSpritePrefab(propId, (root, info, clip, body) =>
+                root.AddComponent<PropSprite>().Configure(clip("Idle").columns, body));
         }
 
         private static GameObject BuildOrUpdateEnemySpritePrefab(string characterId)
@@ -471,7 +485,7 @@ namespace Miscast.Game.Editor
 
             Material bodyMat = GetOrCreateSpriteMaterial($"{characterId}_Sprite", shader, zWrite: true);
             bodyMat.SetTexture("_BaseMap", idle.sheet);           // edit mode shows the first idle frame
-            Vector4 st = SpriteBillboard.CellSt(idle.columns, 0, 0);
+            Vector4 st = SpriteBillboard.CellSt(idle.columns, 0, 0, info.rows);
             bodyMat.SetTextureScale("_BaseMap", new Vector2(st.x, st.y));
             bodyMat.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w));
 

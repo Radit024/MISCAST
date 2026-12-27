@@ -10,27 +10,63 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from miscast_model_kit import *  # noqa: E402,F403
+import miscast_anime as anime  # noqa: E402
+
+
+ARM = anime.Limb([(0.095, 0.006, 1.398), (0.158, 0.004, 1.372), (0.215, 0.005, 1.327), (0.285, 0.008, 1.268), (0.352, 0.012, 1.188), (0.412, 0.002, 1.112), (0.474, -0.010, 1.034)],
+                 [(0.044, 0.052), (0.054, 0.059), (0.055, 0.060), (0.052, 0.056), (0.050, 0.054), (0.052, 0.055), (0.052, 0.054)]) if HADES else None
+
+
+def anime_jacket():
+    """Straight field jacket over a slim build, with drape folds from the armpits, elbows and waist."""
+    torso = tube([(0, 0.010, 0.86), (0, 0.010, 0.97), (0, 0.006, 1.12), (0, 0.000, 1.26), (0, 0.004, 1.37), (0, 0.010, 1.425), (0, 0.012, 1.455)],
+                 [(0.206, 0.158), (0.188, 0.140), (0.163, 0.117), (0.170, 0.114), (0.150, 0.095), (0.108, 0.080), (0.068, 0.068)], seg=24, round_caps=False)
+    r = ARM.ring
+    f = [(r(0.52, -130, 40, 0.03), 0.012, 0.0065), (r(0.57, 60, -110, 0.03), 0.012, 0.0070), (r(0.63, -120, 50, -0.02), 0.011, 0.0055), (r(0.48, 60, -60, 0.05), 0.013, 0.0045),
+         (r(0.76, -120, 70, 0.03), 0.011, 0.0060), (r(0.82, 100, -80, 0.03), 0.010, 0.0060), (r(0.76, 90, 230, 0.03), 0.011, 0.0055), (r(0.33, 150, 40, 0.06), 0.015, 0.0045),
+         ([(0.196, -0.045, 1.315), (0.155, -0.090, 1.290), (0.110, -0.115, 1.280)], 0.013, 0.0060), ([(0.186, -0.055, 1.265), (0.150, -0.090, 1.225), (0.115, -0.110, 1.195)], 0.013, 0.0055),
+         ([(0.190, 0.060, 1.310), (0.140, 0.095, 1.270), (0.080, 0.110, 1.255)], 0.014, 0.0060),
+         ([(0.172, 0.000, 1.120), (0.140, -0.080, 1.095), (0.085, -0.110, 1.100)], 0.012, 0.0060), ([(0.170, -0.020, 1.080), (0.130, -0.095, 1.055), (0.075, -0.120, 1.050)], 0.012, 0.0050),
+         ([(0.170, 0.050, 1.110), (0.110, 0.110, 1.090), (0.040, 0.120, 1.095)], 0.013, 0.0060), ([(0.195, 0.020, 0.900), (0.190, 0.040, 0.960), (0.175, 0.040, 1.040)], 0.015, 0.0050)]
+    return anime.fold(fuse(torso + ARM.geo.both(), 0.0088, 4, 16000), f)
+
+
+def scarf_folds(loop, r):
+    """Soft pleats running along a scarf loop."""
+    out = []
+    for start, dz in ((1, 0.010), (3, -0.012), (5, -0.008), (9, 0.012)):
+        pts = [V(loop[(start + i) % len(loop)]) for i in range(5)]
+        out.append(([tuple(p + V((p.x, p.y, 0)).normalized() * r + V((0, 0, dz))) for p in pts], 0.010, 0.0050))
+    return out
 
 
 def main():
-    m = Model("NPC_Merchant")
+    m = Model("NPC_Merchant", anime=True)
     M = m.material
-    M("jacket", "Mat_Merchant_OliveJacket", "#4A4B33")
-    M("shirt", "Mat_Merchant_CreamShirt", "#B9AB8E")
-    M("scarf", "Mat_Merchant_OchreScarf", "#A8742C")
-    M("skin", "Mat_Merchant_Skin", "#C48F6C")
-    M("hair", "Mat_Merchant_ChestnutHair", "#3E2820")
+    M("jacket", "Mat_Merchant_OliveJacket", "#6B7048" if HADES else "#4A4B33")
+    M("shirt", "Mat_Merchant_CreamShirt", "#E2D6BC" if HADES else "#B9AB8E")
+    M("scarf", "Mat_Merchant_OchreScarf", "#D2943A" if HADES else "#A8742C")
+    M("skin", "Mat_Merchant_Skin", "#EDBD98" if HADES else "#C48F6C")
+    M("hair", "Mat_Merchant_ChestnutHair", "#7A4A30" if HADES else "#3E2820")
     M("sclera", "Mat_Merchant_EyeSclera", "#E4E8EC")
     M("ink", "Mat_Merchant_InkLine", "#17171B")
-    M("trousers", "Mat_Merchant_Trousers", "#2C2D33")
-    M("leather", "Mat_Merchant_Leather", "#5A3B27")
+    M("trousers", "Mat_Merchant_Trousers", "#4A4E5E" if HADES else "#2C2D33")
+    M("leather", "Mat_Merchant_Leather", "#7E5233" if HADES else "#5A3B27")
     M("sole", "Mat_Merchant_BootSole", "#1D1916")
-    M("wood", "Mat_Merchant_ItemBoxWood", "#6A4A30")
+    M("wood", "Mat_Merchant_ItemBoxWood", "#85603F" if HADES else "#6A4A30")
     M("brass", "Mat_Merchant_Brass", "#B98A3A", metallic=0.5, rough=0.4)
     M("camera", "Mat_Merchant_CameraBody", "#1E2127")
     M("silver", "Mat_Merchant_CameraSilver", "#AEB4B8", metallic=0.5, rough=0.35)
     M("glow", "Mat_Merchant_ArtifactGlow", "#59E3EE", glow=4)
-    M("navy", "Mat_Merchant_NavyBedroll", "#26364F")
+    M("navy", "Mat_Merchant_NavyBedroll", "#34507C" if HADES else "#26364F")
+    if HADES:
+        M("iris", "Mat_Merchant_IrisTeal", "#25706A")
+        M("irisglow", "Mat_Merchant_IrisTealLight", "#5CC4AC")
+        M("mouth", "Mat_Merchant_MouthLine", "#8A4238")
+        M("eyeshade", "Mat_Merchant_EyeShade", "#A9B0C8")
+        M("jacketline", "Mat_Merchant_JacketInk", "#2C301F")
+        M("trouserline", "Mat_Merchant_TrouserInk", "#24262F")
+        M("bootline", "Mat_Merchant_BootInk", "#38210F")
     b = humanoid_bones()
     b["Camera.R"] = b.pop("Sword.R")
     b["Pack"] = ((0, 0.14, 1.02), (0, 0.18, 1.44), "Chest")
@@ -43,7 +79,7 @@ def main():
                [(0.058, 0.066), (0.072, 0.076), (0.066, 0.070), (0.062, 0.066), (0.064, 0.067), (0.056, 0.058)])
     folds = join([tube([(0.315, -0.050, 1.225), (0.372, -0.054, 1.190), (0.402, -0.010, 1.172)], [0.004, 0.013, 0.004], seg=6),
                   tube([(0.325, -0.038, 1.165), (0.385, -0.058, 1.150), (0.425, -0.012, 1.130)], [0.004, 0.012, 0.004], seg=6)])
-    jk = fuse(torso + (arm + folds).both(), 0.0105, 4, 5600)
+    jk = anime_jacket() if HADES else fuse(torso + (arm + folds).both(), 0.0105, 4, 5600)
     edge_x = (lambda z: 0.030 + 0.085 * max(0, (z - 1.12) / 0.33))
     pt, nr = V((0.030, 0, 1.12)), V((0.33, 0, -0.085)).normalized()
     front = (lambda c: c.y < -0.03 and abs(c.x) < 0.16)
@@ -53,6 +89,13 @@ def main():
     m.add(jk, lambda c, n: "shirt" if front(c) and abs(c.x) < edge_x(c.z) else "jacket",
           ["Hips", "Spine", "Chest", "UpperArm.L", "LowerArm.L", "UpperArm.R", "LowerArm.R"])
     sf = Surface(jk)
+    if HADES:
+        for s in (1, -1):
+            sleeve = ["Chest", f"UpperArm.{'L' if s > 0 else 'R'}", f"LowerArm.{'L' if s > 0 else 'R'}"]
+            for t, a0, a1 in ((0.555, 40, -90), (0.80, 80, -60)):
+                anime.ink(m, sf, "jacketline", sleeve, [(s * x, y, z) for x, y, z in ARM.ring(t, a0, a1, 0.03)], 0.0020)
+            for y in (-0.2, 0.2):                        # shoulder seam
+                anime.ink(m, sf, "jacketline", sleeve, [tuple(sf.hit((s * x, y, z), (0, -y, 0))[0]) for x, z in ((0.146, 1.415), (0.150, 1.385), (0.152, 1.350), (0.150, 1.320))], 0.0017)
     for s in (1, -1):
         m.add(sf.line([(s * 0.034, -2, 0.875), (s * 0.034, -2, 1.12), (s * 0.075, -2, 1.27), (s * 0.108, -2, 1.40)], [0.010, 0.011, 0.019, 0.022], lift=0.002, sub=5, seg=6), "jacket", ["Hips", "Spine", "Chest"], tint=lambda c, n: (0.72, 0.72, 0.72))
         p, n = sf.hit((s * 0.108, -2, 0.985), (0, 1, 0))
@@ -61,16 +104,29 @@ def main():
         m.add(sf.line([(s * 0.128, -2, 1.42), (s * 0.128, -2, 1.28), (s * 0.150, -2, 1.12)], [0.015, 0.015, 0.012], lift=0.006, sub=5, seg=6, flat=0.9), "leather", "Chest")
     m.mirror_add(tube([(0.448, -0.006, 1.070), (0.486, -0.014, 1.020)], [(0.064, 0.067), (0.060, 0.063)], seg=16, sub=2, round_caps=False), "jacket", "LowerArm.L", tint=lambda c, n: (0.70, 0.70, 0.70))
     m.mirror_add(tube([(0.470, -0.011, 1.040), (0.500, -0.017, 1.000)], [(0.043, 0.045), (0.034, 0.037)], seg=14, sub=2), "shirt", "LowerArm.L")
-    m.mirror_add(fist_left(0.96), "skin", "Hand.L")
-    add_legs(m, "trousers")
-    add_boots(m, "leather", "sole", "brass")
-    add_face(m, "skin", "ink", "sclera", 0.94, stern=0.0)
-    add_hair(m, "hair", seed=23, sweep=-0.5, length=0.9, spike=1.9, fringe=38)
+    if HADES:
+        m.add(anime.hand(relaxed=True), "skin", "Hand.L")
+        m.add(anime.hand(relaxed=False).mirrored(), "skin", "Hand.R")
+    else:
+        m.mirror_add(fist_left(0.96), "skin", "Hand.L")
+    if HADES:
+        anime.trousers(m, "trousers", "trouserline")
+        anime.boots(m, "leather", "sole", "brass", "bootline")
+        anime.face(m, brow=-0.3, smile=1.0, sharp=0.0)
+        anime.hair(m, seed=23, part=-1, fluff=0.3, length=0.85)
+    else:
+        add_legs(m, "trousers")
+        add_boots(m, "leather", "sole", "brass")
+        add_face(m, "skin", "ink", "sclera", 0.94, stern=0.0)
+        add_hair(m, "hair", seed=23, sweep=-0.5, length=0.9, spike=1.9, fringe=38)
 
     # Scarf: two loose loops and a tail blown to the side.
     for k, (z, r, w) in enumerate(((1.452, 0.098, 0.034), (1.418, 0.116, 0.036))):
         loop = [(r * math.sin(a), 0.004 - (r * 0.96) * math.cos(a), z - 0.024 * math.cos(a) + 0.010 * math.sin(2 * a + k)) for a in [i * math.pi / 6 for i in range(12)]]
-        m.add(tube(loop, (0.026, w), seg=9, sub=2, closed=True), "scarf", ["Chest", "Neck"])
+        wrap = tube(loop, (0.026, w), seg=9, sub=2, closed=True)
+        if HADES:
+            wrap = anime.fold(fuse(wrap, 0.0075, 2, 5000), scarf_folds(loop, 0.024), both=False)
+        m.add(wrap, "scarf", ["Chest", "Neck"])
     m.add(blade([(0.060, -0.125, 1.420), (0.090, -0.165, 1.330), (0.098, -0.160, 1.200), (0.120, -0.165, 1.085)], [0.028, 0.044, 0.050, 0.046], normal=(0, -1, 0), thick=0.018, cup=-0.2, wave=1.0), "scarf", "Chest")
 
     # Item Box: a brass-bound chest pack with a lit seal, bedroll above and trinkets on the sides.

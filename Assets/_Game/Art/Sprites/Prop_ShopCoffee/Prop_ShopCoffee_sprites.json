@@ -1,0 +1,17 @@
+{
+  "characterId": "Prop_ShopCoffee",
+  "cell": 320,
+  "pixelsPerUnit": 128.0,
+  "pivotX": 0.5,
+  "pivotY": 0.32,
+  "pitchDegrees": 38.0,
+  "rows": 1,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Prop_ShopCoffee_Idle.png",
+      "columns": 2,
+      "fps": 0.0
+    }
+  ]
+}

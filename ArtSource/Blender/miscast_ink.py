@@ -189,8 +189,12 @@ def ink_hull(ob, scale):
         nt.links.new(e.outputs[0], o.inputs[0])
     me.materials.append(ink)
     vg = ob.vertex_groups.new(name="InkWidth")
+    line = me.attributes.get("Line")                     # anime models carry an even, per-part width
     bins = {}
     for v in me.vertices:
+        if line:
+            bins.setdefault(round(0.62 * line.data[v.index].value, 2), []).append(v.index)
+            continue
         w = 0.62 + 0.55 * noise.noise(v.co * 6 / scale) - 0.26 * v.normal.z
         bins.setdefault(round(max(0.22, min(1.0, w)), 1), []).append(v.index)
     for w, idx in bins.items():
