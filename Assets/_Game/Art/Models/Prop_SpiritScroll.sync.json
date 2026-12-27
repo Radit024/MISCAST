@@ -1,0 +1,40 @@
+{
+  "assetName": "Prop_SpiritScroll",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Prop_SpiritScroll.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Prop_SpiritScroll.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Prop_MerchantCart.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:50.012171+00:00",
+  "hasArmature": false,
+  "clips": [],
+  "materials": [
+    "Mat_Cart_Brass",
+    "Mat_Item_Coffee",
+    "Mat_Item_CrimsonSeal",
+    "Mat_Item_Parchment",
+    "Mat_Item_ShimenawaRope"
+  ],
+  "triangleCount": 2036,
+  "worldBounds": {
+    "min": [
+      -0.216,
+      -0.1752,
+      -0.0056
+    ],
+    "max": [
+      0.216,
+      0.0565,
+      0.1056
+    ],
+    "size": [
+      0.432,
+      0.2317,
+      0.1113
+    ],
+    "center": [
+      0.0,
+      -0.0593,
+      0.05
+    ]
+  }
+}

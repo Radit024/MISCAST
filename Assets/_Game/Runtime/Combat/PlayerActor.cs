@@ -13,6 +13,10 @@ namespace Miscast.Game
     {
         [SerializeField] private CombatConfigSO config;
         [SerializeField] private GameEventBusSO eventBus;
+        [Tooltip("Painted ring under the hero. Empty: a plain disc.")]
+        [SerializeField] private Material stanceRingMaterial;
+        [Tooltip("Painted Stance Burst. Empty: a plain disc.")]
+        [SerializeField] private Material stanceBurstMaterial;
 
         private GameInputReader _input;
         private PlayerBoonLoadout _boonLoadout;
@@ -22,6 +26,8 @@ namespace Miscast.Game
         private Renderer _weaponSlashRenderer;
         private Renderer _auraRingRenderer;
         private Renderer _wardRingRenderer;
+        private StanceRing _stanceRing;
+        private IHeroVisual _heroVisual;
 
         public static readonly Color KitsuneBodyColor = new Color(0.78f, 0.20f, 0.16f);
         public static readonly Color KoiBodyColor = new Color(0.14f, 0.35f, 0.65f);
@@ -31,6 +37,7 @@ namespace Miscast.Game
         public static readonly Color ParryRingColor = new Color(0.08f, 0.78f, 0.80f, 0.65f);
         public static readonly Color KitsuneRingColor = new Color(0.90f, 0.45f, 0.12f, 0.55f);
         public static readonly Color WardGoldColor = new Color(0.95f, 0.80f, 0.24f, 0.70f);
+        private const float BodyRadius = 0.42f;
         private static readonly Color DashFlashColor = new Color(0.92f, 0.90f, 0.84f);
 
         private int _currentHp;
@@ -113,6 +120,8 @@ namespace Miscast.Game
             if (cam != null) _mainCamera = cam;
         }
 
+        public void SetStanceRingMaterial(Material sheet) => stanceRingMaterial = sheet;
+        public void SetStanceBurstMaterial(Material sheet) => stanceBurstMaterial = sheet;
         public void SetArenaHalfExtent(float halfExtent) => _arenaHalfExtent = Mathf.Max(4f, halfExtent);
         public void SetOverlayLock(bool locked) => _inputLockedForOverlay = locked;
 
@@ -301,7 +310,8 @@ namespace Miscast.Game
         private void ExecuteStanceBurst()
         {
             RunStanceBursts++;
-            _burstVisualTimer = 0.28f;
+            if (stanceBurstMaterial != null) StanceBurstFx.Spawn(transform.position, EffectiveBurstRadius, _currentStance, stanceBurstMaterial);
+            else _burstVisualTimer = 0.28f;
             eventBus?.ScreenShakeRequested?.Invoke(0.45f);
 
             int baseBurst = config.stanceBurstDamage + (_boonLoadout != null ? _boonLoadout.BonusStanceBurstDamage : 0);
@@ -406,6 +416,7 @@ namespace Miscast.Game
             else
             {
                 _slashVisualTimer = 0.20f;
+                _heroVisual?.TriggerSlash(0f, config.attackRecovery, config.meleeRange + 0.8f, 150f);
                 MoveClamped(_facingDirection * 1.4f);
                 int dmg = Mathf.RoundToInt(config.kitsuneSpecialDamage * _bonusDamageMultiplier);
                 DeliverArcAttack(dmg, config.meleeRange + 0.8f, 150f, applyKitsunebiStacks: 2, knockback: 0.5f, triggerChainLightning: false, label: "Tebasan Api Kitsune");
@@ -462,6 +473,7 @@ namespace Miscast.Game
 
                 float speedMult = _currentStance == StanceId.Kitsune ? config.kitsuneAttackSpeedMultiplier : 1f;
                 _attackPhaseTimer = config.attackWindup / speedMult;
+                _heroVisual?.TriggerSlash(_attackPhaseTimer, config.attackRecovery / speedMult, config.meleeRange, config.meleeArcDegrees);
             }
 
             if (!_isAttacking) return;
@@ -534,7 +546,7 @@ namespace Miscast.Game
                     continue;
                 }
 
-                proj.Reflect(1.0f, new Color(0.95f, 0.82f, 0.28f));
+                proj.Reflect(1.0f, CombatProjectile.Look.KomainuReflected);
                 LogNotice("Taring Penjaga Komainu memantulkan proyektil");
             }
         }
@@ -624,10 +636,7 @@ namespace Miscast.Game
 
         private void MoveClamped(Vector3 delta)
         {
-            Vector3 next = transform.position + new Vector3(delta.x, 0f, delta.z);
-            next.x = Mathf.Clamp(next.x, -_arenaHalfExtent, _arenaHalfExtent);
-            next.z = Mathf.Clamp(next.z, -_arenaHalfExtent, _arenaHalfExtent);
-            transform.position = next;
+            transform.position = SolidObstacle.Move(transform.position, delta, BodyRadius, _arenaHalfExtent);
         }
 
         public bool ReceiveIncomingAttack(
@@ -638,6 +647,8 @@ namespace Miscast.Game
         {
             wasParried = false;
             if (IsDead || rawDamage <= 0) return false;
+            // Leftover projectiles and spore pools must not hurt a player who is locked in a menu
+            if (_inputLockedForOverlay) return false;
 
             // Priority 1: Koi Active Parry (200% projectile reflect + stagger counter)
             if (_koiParryWindowTimer > 0f && _currentStance == StanceId.Koi)
@@ -695,47 +706,57 @@ namespace Miscast.Game
             {
                 col = gameObject.AddComponent<CapsuleCollider>();
                 col.height = 1.8f;
-                col.radius = 0.42f;
+                col.radius = BodyRadius;
                 col.center = new Vector3(0f, 0.9f, 0f);
             }
 
+            Transform existingHero = transform.Find("Visual_HeroSprite");
+            if (existingHero == null) existingHero = transform.Find("Visual_Hero3D");
             Transform existingBody = transform.Find("Visual_RaglanTorso");
-            if (existingBody != null)
+            if (existingHero != null || existingBody != null)
             {
-                _bodyRenderer = existingBody.GetComponent<Renderer>();
+                _heroVisual = existingHero != null ? existingHero.GetComponent<IHeroVisual>() : null;
+                _bodyRenderer = existingBody != null ? existingBody.GetComponent<Renderer>() : null;
                 _weaponSlashRenderer = transform.Find("Visual_SlashArc")?.GetComponent<Renderer>();
                 _auraRingRenderer = transform.Find("Visual_StanceAuraOrBurst")?.GetComponent<Renderer>();
                 _wardRingRenderer = transform.Find("Visual_KomainuWardRing")?.GetComponent<Renderer>();
-                return;
+
+                if (_weaponSlashRenderer != null && _auraRingRenderer != null && _wardRingRenderer != null)
+                {
+                    return;
+                }
             }
 
             Func<string, Color, Material> matFn = materialProvider ?? ((_, c) => SafeMaterialUtil.CreateRuntimeMaterial(c));
 
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "Visual_RaglanTorso";
-            SafeMaterialUtil.RemoveColliderSafe(body);
-            body.transform.SetParent(transform, false);
-            body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
-            body.transform.localScale = new Vector3(0.85f, 0.9f, 0.85f);
-            _bodyRenderer = body.GetComponent<Renderer>();
-            _bodyRenderer.sharedMaterial = matFn("M2_PlayerMaroon", KitsuneBodyColor);
+            if (existingHero == null && existingBody == null)
+            {
+                GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                body.name = "Visual_RaglanTorso";
+                SafeMaterialUtil.RemoveColliderSafe(body);
+                body.transform.SetParent(transform, false);
+                body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+                body.transform.localScale = new Vector3(0.85f, 0.9f, 0.85f);
+                _bodyRenderer = body.GetComponent<Renderer>();
+                _bodyRenderer.sharedMaterial = matFn("M2_PlayerMaroon", KitsuneBodyColor);
 
-            GameObject shoulders = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            shoulders.name = "Visual_NavyRaglanSleeves";
-            SafeMaterialUtil.RemoveColliderSafe(shoulders);
-            shoulders.transform.SetParent(transform, false);
-            shoulders.transform.localPosition = new Vector3(0f, 1.25f, 0.24f);
-            shoulders.transform.localScale = new Vector3(0.95f, 0.28f, 0.55f);
-            shoulders.GetComponent<Renderer>().sharedMaterial = matFn("M2_PlayerNavy", NavySleeveColor);
+                GameObject shoulders = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                shoulders.name = "Visual_NavyRaglanSleeves";
+                SafeMaterialUtil.RemoveColliderSafe(shoulders);
+                shoulders.transform.SetParent(transform, false);
+                shoulders.transform.localPosition = new Vector3(0f, 1.25f, 0.24f);
+                shoulders.transform.localScale = new Vector3(0.95f, 0.28f, 0.55f);
+                shoulders.GetComponent<Renderer>().sharedMaterial = matFn("M2_PlayerNavy", NavySleeveColor);
 
-            GameObject sword = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            sword.name = "Visual_KnightSword";
-            SafeMaterialUtil.RemoveColliderSafe(sword);
-            sword.transform.SetParent(transform, false);
-            sword.transform.localPosition = new Vector3(0.52f, 0.98f, 0.55f);
-            sword.transform.localRotation = Quaternion.Euler(18f, -12f, 0f);
-            sword.transform.localScale = new Vector3(0.08f, 0.12f, 1.35f);
-            sword.GetComponent<Renderer>().sharedMaterial = matFn("M2_SteelBlade", SteelBladeColor);
+                GameObject sword = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                sword.name = "Visual_KnightSword";
+                SafeMaterialUtil.RemoveColliderSafe(sword);
+                sword.transform.SetParent(transform, false);
+                sword.transform.localPosition = new Vector3(0.52f, 0.98f, 0.55f);
+                sword.transform.localRotation = Quaternion.Euler(18f, -12f, 0f);
+                sword.transform.localScale = new Vector3(0.08f, 0.12f, 1.35f);
+                sword.GetComponent<Renderer>().sharedMaterial = matFn("M2_SteelBlade", SteelBladeColor);
+            }
 
             GameObject slashArc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             slashArc.name = "Visual_SlashArc";
@@ -771,11 +792,16 @@ namespace Miscast.Game
         {
             if (!Application.isPlaying) return;
 
-            if (_bodyRenderer != null)
+            bool blinkIFrame = _postHitIFrameTimer > 0f && Mathf.FloorToInt(_postHitIFrameTimer * 20f) % 2 == 0;
+            if (_heroVisual != null)
+            {
+                _heroVisual.SyncVisualState(_currentStance, _isDashing, blinkIFrame);
+            }
+            else if (_bodyRenderer != null)
             {
                 Color c = _currentStance == StanceId.Kitsune ? KitsuneBodyColor : KoiBodyColor;
                 if (_isDashing) c = DashFlashColor;
-                else if (_postHitIFrameTimer > 0f && Mathf.FloorToInt(_postHitIFrameTimer * 20f) % 2 == 0)
+                else if (blinkIFrame)
                 {
                     c = Color.Lerp(c, Color.white, 0.55f);
                 }
@@ -784,7 +810,7 @@ namespace Miscast.Game
 
             if (_weaponSlashRenderer != null)
             {
-                _weaponSlashRenderer.gameObject.SetActive(_slashVisualTimer > 0f);
+                _weaponSlashRenderer.gameObject.SetActive(_slashVisualTimer > 0f && (_heroVisual == null || !_heroVisual.DrawsSlash));
             }
 
             if (_wardRingRenderer != null)
@@ -792,7 +818,8 @@ namespace Miscast.Game
                 _wardRingRenderer.gameObject.SetActive(_currentWardLayers > 0);
             }
 
-            if (_auraRingRenderer != null)
+            RefreshStanceRing();
+            if (_auraRingRenderer != null && _auraRingRenderer.enabled)
             {
                 if (_burstVisualTimer > 0f)
                 {
@@ -812,6 +839,22 @@ namespace Miscast.Game
                     SafeMaterialUtil.SetColor(_auraRingRenderer.material, _currentStance == StanceId.Kitsune ? KitsuneRingColor : new Color(0.18f, 0.50f, 0.85f, 0.5f));
                 }
             }
+        }
+
+        private void RefreshStanceRing()
+        {
+            if (stanceRingMaterial == null) return;
+            if (_stanceRing == null) _stanceRing = StanceRing.Create(transform, stanceRingMaterial);
+
+            // Only runs without a painted burst, which falls back to the plain disc
+            bool bursting = _burstVisualTimer > 0f;
+            if (_auraRingRenderer != null) _auraRingRenderer.enabled = bursting;
+
+            if (bursting) _stanceRing.Hide();
+            else if (IsParrying) _stanceRing.Show(StanceRing.Look.Parry, StanceRing.ParryDiameter);
+            else _stanceRing.Show(
+                _currentStance == StanceId.Kitsune ? StanceRing.Look.Kitsune : StanceRing.Look.Koi,
+                IsStanceBurstWindowOpen ? StanceRing.BurstReadyDiameter : StanceRing.RestDiameter);
         }
     }
 }

@@ -1,0 +1,47 @@
+{
+  "assetName": "Prop_MerchantCart",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Prop_MerchantCart.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Prop_MerchantCart.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Prop_MerchantCart.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:49.919175+00:00",
+  "hasArmature": false,
+  "clips": [],
+  "materials": [
+    "Mat_Cart_AwningMaroon",
+    "Mat_Cart_AwningNavy",
+    "Mat_Cart_Brass",
+    "Mat_Cart_DarkTimber",
+    "Mat_Cart_Iron",
+    "Mat_Cart_LanternGlow",
+    "Mat_Cart_SackCloth",
+    "Mat_Cart_Timber",
+    "Mat_Item_CrimsonSeal",
+    "Mat_Item_Parchment",
+    "Mat_Item_ShimenawaRope",
+    "Mat_Item_Whetstone"
+  ],
+  "triangleCount": 18330,
+  "worldBounds": {
+    "min": [
+      -1.5981,
+      -0.7954,
+      -0.018
+    ],
+    "max": [
+      1.4867,
+      1.2251,
+      2.1123
+    ],
+    "size": [
+      3.0847,
+      2.0204,
+      2.1303
+    ],
+    "center": [
+      -0.0557,
+      0.2148,
+      1.0471
+    ]
+  }
+}

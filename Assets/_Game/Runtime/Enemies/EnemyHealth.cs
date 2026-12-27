@@ -5,6 +5,8 @@ namespace Miscast.Game
 {
     public class EnemyHealth : MonoBehaviour
     {
+        public const string BurnSource = "Bakar Kitsunebi";
+
         private string _displayName = "Enemy";
         private int _maxHp = 35;
         private int _currentHp = 35;
@@ -27,6 +29,7 @@ namespace Miscast.Game
         public int KitsunebiStacks => _kitsunebiStacks;
         public bool IsBurning => _burnRemainingSeconds > 0f;
         public bool IsBossOrMidBoss => _isBossOrMidBoss;
+        public float BodyRadius { get; private set; } = 0.5f;
 
         public event Action<EnemyHealth, int, string> Damaged;
         public event Action<EnemyHealth> Died;
@@ -41,6 +44,7 @@ namespace Miscast.Game
             _frontShielded = def != null && def.frontShielded;
             _isBossOrMidBoss = def != null && (def.role == EnemyRole.MidBoss || def.role == EnemyRole.BiomeBoss);
             _arenaHalfExtent = arenaHalfExtent;
+            if (def != null) BodyRadius = Mathf.Max(def.bodyScale.x, def.bodyScale.z) * 0.5f;
 
             _kitsunebiStacks = 0;
             _kitsunebiDecayTimer = 0f;
@@ -68,7 +72,7 @@ namespace Miscast.Game
                 if (whole >= 1)
                 {
                     _burnAccumulator -= whole;
-                    ApplyDamage(whole, "Bakar Kitsunebi", Vector3.zero, 0f, ignoreFrontShield: true, canStagger: false);
+                    ApplyDamage(whole, BurnSource, Vector3.zero, 0f, ignoreFrontShield: true, canStagger: false);
                 }
             }
         }
@@ -100,10 +104,7 @@ namespace Miscast.Game
             if (knockbackDist > 0.001f && knockbackDir.sqrMagnitude > 0.001f && !blockedFront && !_isBossOrMidBoss)
             {
                 Vector3 flat = new Vector3(knockbackDir.x, 0f, knockbackDir.z).normalized;
-                Vector3 next = transform.position + flat * knockbackDist;
-                next.x = Mathf.Clamp(next.x, -_arenaHalfExtent, _arenaHalfExtent);
-                next.z = Mathf.Clamp(next.z, -_arenaHalfExtent, _arenaHalfExtent);
-                transform.position = next;
+                transform.position = SolidObstacle.Move(transform.position, flat * knockbackDist, BodyRadius, _arenaHalfExtent);
             }
 
             // Bosses and front-shielded bruisers resist normal hit-stagger (enemies/design.md Rule 4)

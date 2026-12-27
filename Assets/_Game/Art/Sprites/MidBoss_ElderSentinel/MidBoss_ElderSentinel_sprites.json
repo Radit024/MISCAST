@@ -1,0 +1,57 @@
+{
+  "characterId": "MidBoss_ElderSentinel",
+  "cell": 384,
+  "pixelsPerUnit": 72,
+  "pivotX": 0.5,
+  "pivotY": 0.31,
+  "pitchDegrees": 38.0,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "MidBoss_ElderSentinel_Idle.png",
+      "columns": 12,
+      "fps": 7.5
+    },
+    {
+      "name": "Move",
+      "file": "MidBoss_ElderSentinel_Move.png",
+      "columns": 20,
+      "fps": 15.0
+    },
+    {
+      "name": "Telegraph",
+      "file": "MidBoss_ElderSentinel_Telegraph.png",
+      "columns": 14,
+      "fps": 15.0
+    },
+    {
+      "name": "Attack",
+      "file": "MidBoss_ElderSentinel_Attack.png",
+      "columns": 17,
+      "fps": 30
+    },
+    {
+      "name": "Telegraph2",
+      "file": "MidBoss_ElderSentinel_Telegraph2.png",
+      "columns": 10,
+      "fps": 15.0
+    },
+    {
+      "name": "Attack2",
+      "file": "MidBoss_ElderSentinel_Attack2.png",
+      "columns": 15,
+      "fps": 30
+    },
+    {
+      "name": "Death",
+      "file": "MidBoss_ElderSentinel_Death.png",
+      "columns": 20,
+      "fps": 15.0
+    }
+  ],
+  "contactFrame": 4,
+  "holdFrame": 9,
+  "contactFrame2": 4,
+  "holdFrame2": 8,
+  "height": 3.86
+}

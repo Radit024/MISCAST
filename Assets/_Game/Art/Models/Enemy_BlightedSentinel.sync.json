@@ -1,0 +1,89 @@
+{
+  "assetName": "Enemy_BlightedSentinel",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Enemy_BlightedSentinel.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Enemy_BlightedSentinel.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Enemy_BlightedSentinel.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:37:39.734429+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "BlightedSentinel_Idle",
+      "action": "BlightedSentinel_Idle",
+      "frameStart": 1,
+      "frameEnd": 41,
+      "muted": true
+    },
+    {
+      "track": "BlightedSentinel_Walk",
+      "action": "BlightedSentinel_Walk",
+      "frameStart": 1,
+      "frameEnd": 33,
+      "muted": true
+    },
+    {
+      "track": "BlightedSentinel_Telegraph",
+      "action": "BlightedSentinel_Telegraph",
+      "frameStart": 1,
+      "frameEnd": 26,
+      "muted": true
+    },
+    {
+      "track": "BlightedSentinel_Slam",
+      "action": "BlightedSentinel_Slam",
+      "frameStart": 1,
+      "frameEnd": 26,
+      "muted": true
+    },
+    {
+      "track": "BlightedSentinel_Stagger",
+      "action": "BlightedSentinel_Stagger",
+      "frameStart": 1,
+      "frameEnd": 16,
+      "muted": true
+    },
+    {
+      "track": "BlightedSentinel_Death",
+      "action": "BlightedSentinel_Death",
+      "frameStart": 1,
+      "frameEnd": 26,
+      "muted": true
+    }
+  ],
+  "materials": [
+    "Mat_BlightedSentinel_Core",
+    "Mat_BlightedSentinel_DarkVine",
+    "Mat_BlightedSentinel_Fang",
+    "Mat_BlightedSentinel_FlytrapGreen",
+    "Mat_BlightedSentinel_FlytrapThroat",
+    "Mat_BlightedSentinel_Haft",
+    "Mat_BlightedSentinel_InkCrack",
+    "Mat_BlightedSentinel_Marble",
+    "Mat_BlightedSentinel_MaroonCloth",
+    "Mat_BlightedSentinel_Moss",
+    "Mat_BlightedSentinel_TarnishedGold"
+  ],
+  "triangleCount": 47258,
+  "worldBounds": {
+    "min": [
+      -0.688,
+      -1.0476,
+      0.0
+    ],
+    "max": [
+      0.7855,
+      0.337,
+      2.147
+    ],
+    "size": [
+      1.4735,
+      1.3846,
+      2.147
+    ],
+    "center": [
+      0.0488,
+      -0.3553,
+      1.0735
+    ]
+  }
+}

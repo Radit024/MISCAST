@@ -23,10 +23,16 @@ MonoBehaviour:
   recoverSeconds: 0.55
   attackDamage: 10
   projectileSpeed: 9
-  coinReward: 6
+  coinReward: 1
   frontShielded: 0
   isTwoPhaseBoss: 0
   phase2HpThreshold: 0.5
+  spritePrefab: {fileID: 9207586263304203196, guid: 03ff9c8bc6273df41834b019bd91f2a0, type: 3}
+  sporePoolMaterial: {fileID: 0}
+  dangerRingMaterial: {fileID: 2100000, guid: 231bd98b88140f345902abc9af0ef634, type: 2}
+  projectileMaterial: {fileID: 0}
+  kitsunebiMaterial: {fileID: 2100000, guid: 5a05f735e53b45246adeb37027b3ebdf, type: 2}
+  burnMaterial: {fileID: 2100000, guid: b610d072ee192b7419668b992b69cdce, type: 2}
   bodyScale: {x: 0.85, y: 0.65, z: 1.15}
   primaryColor: {r: 0.24, g: 0.34, b: 0.22, a: 1}
   accentColor: {r: 0.88, g: 0.86, b: 0.8, a: 1}

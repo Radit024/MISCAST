@@ -1,0 +1,39 @@
+{
+  "assetName": "Prop_WarmCoffee",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Prop_WarmCoffee.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Prop_WarmCoffee.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Prop_MerchantCart.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:49.970828+00:00",
+  "hasArmature": false,
+  "clips": [],
+  "materials": [
+    "Mat_Item_Ceramic",
+    "Mat_Item_Coffee",
+    "Mat_Item_CrimsonSeal",
+    "Mat_Item_Steam"
+  ],
+  "triangleCount": 3052,
+  "worldBounds": {
+    "min": [
+      -0.112,
+      -0.112,
+      0.0
+    ],
+    "max": [
+      0.13,
+      0.112,
+      0.3657
+    ],
+    "size": [
+      0.242,
+      0.224,
+      0.3657
+    ],
+    "center": [
+      0.009,
+      0.0,
+      0.1829
+    ]
+  }
+}

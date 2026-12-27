@@ -1,0 +1,35 @@
+{
+  "characterId": "Hero_Miscast",
+  "cell": 320,
+  "pixelsPerUnit": 96,
+  "pivotX": 0.5,
+  "pivotY": 0.2,
+  "pitchDegrees": 38.0,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Hero_Miscast_Idle.png",
+      "columns": 18,
+      "fps": 15.0
+    },
+    {
+      "name": "Run",
+      "file": "Hero_Miscast_Run.png",
+      "columns": 20,
+      "fps": 30.0
+    },
+    {
+      "name": "Slash",
+      "file": "Hero_Miscast_Slash.png",
+      "columns": 18,
+      "fps": 30.0
+    },
+    {
+      "name": "Dash",
+      "file": "Hero_Miscast_Dash.png",
+      "columns": 12,
+      "fps": 30.0
+    }
+  ],
+  "height": 1.89
+}

@@ -1,0 +1,39 @@
+{
+  "assetName": "Prop_ArenaPillar_B",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Prop_ArenaPillar_B.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Prop_ArenaPillar_B.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Prop_Biome1_GatesAndShrine.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:53.384790+00:00",
+  "hasArmature": false,
+  "clips": [],
+  "materials": [
+    "Mat_Biome1_Bark",
+    "Mat_Biome1_DeepBark",
+    "Mat_Biome1_Moss",
+    "Mat_Biome1_SporeAccent"
+  ],
+  "triangleCount": 9605,
+  "worldBounds": {
+    "min": [
+      -0.6384,
+      -0.6666,
+      -0.0878
+    ],
+    "max": [
+      0.6707,
+      0.6663,
+      2.2122
+    ],
+    "size": [
+      1.3091,
+      1.333,
+      2.3
+    ],
+    "center": [
+      0.0161,
+      -0.0002,
+      1.0622
+    ]
+  }
+}

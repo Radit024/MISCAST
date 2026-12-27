@@ -35,5 +35,19 @@ namespace Miscast.Game
         [Header("M2 Spirit Boons & Shop Catalog")]
         public List<BoonDefinitionSO> boonPool = new List<BoonDefinitionSO>();
         public List<MerchantItemSO> merchantItems = new List<MerchantItemSO>();
+        [Tooltip("Empty: a capsule stands in for the merchant.")]
+        public GameObject merchantSpritePrefab;
+        [Tooltip("Empty: a plain block stands in for the cart.")]
+        public GameObject merchantCartPrefab;
+        [Tooltip("Empty: a red pad and pillar stand in for the gate.")]
+        public GameObject bossGatePrefab;
+        [Tooltip("One state per reward. Empty: a coloured pad and pillar stand in.")]
+        public GameObject rewardGatePrefab;
+
+        [Header("Obstacles (empty: plain blocks)")]
+        public GameObject pillarPrefab;
+        public GameObject stumpPrefab;
+        public GameObject briarPrefab;
+        public Material sporePoolMaterial;
     }
 }

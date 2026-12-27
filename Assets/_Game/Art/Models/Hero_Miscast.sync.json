@@ -1,0 +1,76 @@
+{
+  "assetName": "Hero_Miscast",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Hero_Miscast.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Hero_Miscast.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Hero_Miscast.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:52.700733+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "Hero_Idle",
+      "action": "Hero_Idle",
+      "frameStart": 1,
+      "frameEnd": 36,
+      "muted": true
+    },
+    {
+      "track": "Hero_Run",
+      "action": "Hero_Run",
+      "frameStart": 1,
+      "frameEnd": 21,
+      "muted": true
+    },
+    {
+      "track": "Hero_Slash",
+      "action": "Hero_Slash",
+      "frameStart": 1,
+      "frameEnd": 18,
+      "muted": true
+    },
+    {
+      "track": "Hero_Dash",
+      "action": "Hero_Dash",
+      "frameStart": 1,
+      "frameEnd": 12,
+      "muted": true
+    }
+  ],
+  "materials": [
+    "Mat_Hero_BootSole",
+    "Mat_Hero_Boots",
+    "Mat_Hero_DarkHair",
+    "Mat_Hero_EyeSclera",
+    "Mat_Hero_GlassesFrame",
+    "Mat_Hero_GlassesLens",
+    "Mat_Hero_Jeans",
+    "Mat_Hero_MaroonTorso",
+    "Mat_Hero_NavySleeves",
+    "Mat_Hero_Skin",
+    "Mat_Sword_Grip",
+    "Mat_Sword_Steel"
+  ],
+  "triangleCount": 38066,
+  "worldBounds": {
+    "min": [
+      -0.5775,
+      -0.9457,
+      -0.0002
+    ],
+    "max": [
+      0.5775,
+      0.4325,
+      1.8102
+    ],
+    "size": [
+      1.1549,
+      1.3781,
+      1.8104
+    ],
+    "center": [
+      0.0,
+      -0.2566,
+      0.905
+    ]
+  }
+}

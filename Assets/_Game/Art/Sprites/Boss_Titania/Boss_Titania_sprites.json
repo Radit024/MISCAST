@@ -1,0 +1,57 @@
+{
+  "characterId": "Boss_Titania",
+  "cell": 384,
+  "pixelsPerUnit": 72,
+  "pivotX": 0.5,
+  "pivotY": 0.235,
+  "pitchDegrees": 38.0,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Boss_Titania_Idle.png",
+      "columns": 12,
+      "fps": 7.5
+    },
+    {
+      "name": "Move",
+      "file": "Boss_Titania_Move.png",
+      "columns": 16,
+      "fps": 15.0
+    },
+    {
+      "name": "Telegraph",
+      "file": "Boss_Titania_Telegraph.png",
+      "columns": 13,
+      "fps": 15.0
+    },
+    {
+      "name": "Attack",
+      "file": "Boss_Titania_Attack.png",
+      "columns": 19,
+      "fps": 30
+    },
+    {
+      "name": "Telegraph2",
+      "file": "Boss_Titania_Telegraph2.png",
+      "columns": 11,
+      "fps": 30.0
+    },
+    {
+      "name": "Attack2",
+      "file": "Boss_Titania_Attack2.png",
+      "columns": 11,
+      "fps": 30
+    },
+    {
+      "name": "Death",
+      "file": "Boss_Titania_Death.png",
+      "columns": 16,
+      "fps": 10.0
+    }
+  ],
+  "contactFrame": 5,
+  "holdFrame": 13,
+  "contactFrame2": 4,
+  "holdFrame2": 4,
+  "height": 4.05
+}

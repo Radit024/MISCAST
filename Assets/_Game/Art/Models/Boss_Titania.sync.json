@@ -1,0 +1,97 @@
+{
+  "assetName": "Boss_Titania",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Boss_Titania.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Boss_Titania.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Boss_Titania.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:37:44.143780+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "Titania_Idle",
+      "action": "Titania_Idle",
+      "frameStart": 1,
+      "frameEnd": 49,
+      "muted": true
+    },
+    {
+      "track": "Titania_FloatMove",
+      "action": "Titania_FloatMove",
+      "frameStart": 1,
+      "frameEnd": 33,
+      "muted": true
+    },
+    {
+      "track": "Titania_Telegraph",
+      "action": "Titania_Telegraph",
+      "frameStart": 1,
+      "frameEnd": 26,
+      "muted": true
+    },
+    {
+      "track": "Titania_VineSweep",
+      "action": "Titania_VineSweep",
+      "frameStart": 1,
+      "frameEnd": 28,
+      "muted": true
+    },
+    {
+      "track": "Titania_SporeBarrage",
+      "action": "Titania_SporeBarrage",
+      "frameStart": 1,
+      "frameEnd": 48,
+      "muted": true
+    },
+    {
+      "track": "Titania_Phase2Roar",
+      "action": "Titania_Phase2Roar",
+      "frameStart": 1,
+      "frameEnd": 60,
+      "muted": true
+    },
+    {
+      "track": "Titania_Death",
+      "action": "Titania_Death",
+      "frameStart": 1,
+      "frameEnd": 48,
+      "muted": true
+    }
+  ],
+  "materials": [
+    "Mat_Titania_AshBark",
+    "Mat_Titania_BlightHeart",
+    "Mat_Titania_DarkBark",
+    "Mat_Titania_FadedPetal",
+    "Mat_Titania_InkLine",
+    "Mat_Titania_MothWing",
+    "Mat_Titania_MothWingDark",
+    "Mat_Titania_PaleGold",
+    "Mat_Titania_Porcelain",
+    "Mat_Titania_WillowHair",
+    "Mat_Titania_WiltedMaroon",
+    "Mat_Titania_WitheredSage"
+  ],
+  "triangleCount": 76941,
+  "worldBounds": {
+    "min": [
+      -1.1941,
+      -1.5219,
+      0.0026
+    ],
+    "max": [
+      1.2422,
+      1.3076,
+      3.3738
+    ],
+    "size": [
+      2.4363,
+      2.8295,
+      3.3712
+    ],
+    "center": [
+      0.024,
+      -0.1071,
+      1.6882
+    ]
+  }
+}

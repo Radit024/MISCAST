@@ -12,6 +12,7 @@ Toko keliling milik sahabat pemegang kamera (kelas Pedagang / *Item Box*) yang m
    - **Gulungan Kontrak Roh:** langsung membuka antarmuka pemilihan 1-dari-3 *Boon* acak dari [spirit-contracts](../spirit-contracts/design.md).
    - **Batu Asah Kilat:** meningkatkan kerusakan dasar serangan sebesar `+20%` hingga akhir *run*.
 4. Setiap slot barang hanya dapat dibeli **1 kali** per kunjungan toko. Jika koin tidak cukup, interaksi menampilkan pesan jelas berapa kekurangan koinnya tanpa memotong koin pemain.
+5. Pedagang selalu menghadap pemain. Ia melambai saat pemain masuk ke toko dan setiap kali barang terbeli.
 
 ## Numbers
 | Name | Value | Unit | What to watch in playtests |
@@ -20,7 +21,7 @@ Toko keliling milik sahabat pemegang kamera (kelas Pedagang / *Item Box*) yang m
 | Harga Kopi Hangat (+40% HP) | 40 [ASSUMPTION] | koin | Terjangkau setelah membersihkan 3 sampai 4 ruangan |
 | Harga Gulungan Kontrak Roh | 65 [ASSUMPTION] | koin | Pilihan menarik bila HP pemain masih penuh |
 | Harga Batu Asah (+20% kerusakan) | 55 [ASSUMPTION] | koin | Rata-rata pemain bisa membeli 1 sampai 2 barang per toko |
-| Perolehan koin per musuh biasa / elite | 6 / 20 [ASSUMPTION] | koin | Total koin sampai ruangan 9 berkisar 90 sampai 130 koin |
+| Perolehan koin per Swarm dan Zoner / Bruiser / mid-boss | 1 / 3 / 15 [ASSUMPTION] | koin | Total koin dari musuh sampai ruangan 9 berkisar 90 sampai 130 koin, di luar hadiah pintu koin |
 
 ## Edge cases
 - HP pemain sudah penuh saat mencoba membeli *Kopi Hangat Kemah*: tolak transaksi dengan keterangan bahwa HP sudah penuh agar koin tidak terbuang sia-sia.
@@ -31,3 +32,5 @@ Toko keliling milik sahabat pemegang kamera (kelas Pedagang / *Item Box*) yang m
 
 ## History
 - 2026-11-27: designed.
+- 2026-12-26: koin per musuh diturunkan; angka lama (6 / 20) menghasilkan sekitar 650 koin sebelum toko.
+- 2026-12-27: kapsul pedagang diganti sprite 8 arah dari Blender; perilaku menyapa ditambahkan. Tenda dan meja diganti gerobak dan meja pajangan; keduanya kini menahan pemain.

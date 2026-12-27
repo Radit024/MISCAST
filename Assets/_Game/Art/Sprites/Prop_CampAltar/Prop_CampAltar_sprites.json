@@ -1,0 +1,17 @@
+{
+  "characterId": "Prop_CampAltar",
+  "cell": 416,
+  "pixelsPerUnit": 111.30434782608697,
+  "pivotX": 0.5,
+  "pivotY": 0.3,
+  "pitchDegrees": 38.0,
+  "rows": 1,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Prop_CampAltar_Idle.png",
+      "columns": 1,
+      "fps": 0.0
+    }
+  ]
+}

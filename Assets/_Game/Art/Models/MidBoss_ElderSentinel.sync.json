@@ -1,0 +1,90 @@
+{
+  "assetName": "MidBoss_ElderSentinel",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\MidBoss_ElderSentinel.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/MidBoss_ElderSentinel.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\MidBoss_ElderSentinel.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:37:40.447506+00:00",
+  "hasArmature": true,
+  "clips": [
+    {
+      "track": "ElderSentinel_Idle",
+      "action": "ElderSentinel_Idle",
+      "frameStart": 1,
+      "frameEnd": 49,
+      "muted": true
+    },
+    {
+      "track": "ElderSentinel_Walk",
+      "action": "ElderSentinel_Walk",
+      "frameStart": 1,
+      "frameEnd": 41,
+      "muted": true
+    },
+    {
+      "track": "ElderSentinel_TelegraphSlam",
+      "action": "ElderSentinel_TelegraphSlam",
+      "frameStart": 1,
+      "frameEnd": 28,
+      "muted": true
+    },
+    {
+      "track": "ElderSentinel_Slam",
+      "action": "ElderSentinel_Slam",
+      "frameStart": 1,
+      "frameEnd": 30,
+      "muted": true
+    },
+    {
+      "track": "ElderSentinel_RootWave",
+      "action": "ElderSentinel_RootWave",
+      "frameStart": 1,
+      "frameEnd": 48,
+      "muted": true
+    },
+    {
+      "track": "ElderSentinel_Death",
+      "action": "ElderSentinel_Death",
+      "frameStart": 1,
+      "frameEnd": 40,
+      "muted": true
+    }
+  ],
+  "materials": [
+    "Mat_ElderSentinel_AncientRoot",
+    "Mat_ElderSentinel_Core",
+    "Mat_ElderSentinel_DarkVine",
+    "Mat_ElderSentinel_Fang",
+    "Mat_ElderSentinel_FlytrapGreen",
+    "Mat_ElderSentinel_FlytrapThroat",
+    "Mat_ElderSentinel_InkCrack",
+    "Mat_ElderSentinel_Marble",
+    "Mat_ElderSentinel_MaroonCloth",
+    "Mat_ElderSentinel_Moss",
+    "Mat_ElderSentinel_PaleRoot",
+    "Mat_ElderSentinel_TarnishedGold"
+  ],
+  "triangleCount": 52132,
+  "worldBounds": {
+    "min": [
+      -0.7969,
+      -2.0342,
+      0.0
+    ],
+    "max": [
+      0.9582,
+      0.8067,
+      3.0686
+    ],
+    "size": [
+      1.7552,
+      2.8409,
+      3.0686
+    ],
+    "center": [
+      0.0807,
+      -0.6137,
+      1.5343
+    ]
+  }
+}

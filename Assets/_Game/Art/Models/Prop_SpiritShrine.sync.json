@@ -1,0 +1,44 @@
+{
+  "assetName": "Prop_SpiritShrine",
+  "fbxPath": "D:\\Unity Project\\MISCAST\\Assets\\_Game\\Art\\Models\\Prop_SpiritShrine.fbx",
+  "unityAssetPath": "Assets/_Game/Art/Models/Prop_SpiritShrine.fbx",
+  "sourceBlend": "D:\\Unity Project\\MISCAST\\ArtSource\\Blender\\Prop_Biome1_GatesAndShrine.blend",
+  "blenderVersion": "5.2.3 LTS",
+  "exportedAtUtc": "2026-12-26T14:36:53.274081+00:00",
+  "hasArmature": false,
+  "clips": [],
+  "materials": [
+    "Mat_Biome1_AgedMarble",
+    "Mat_Biome1_Bark",
+    "Mat_Biome1_CyanRune",
+    "Mat_Biome1_DarkStone",
+    "Mat_Biome1_Moss",
+    "Mat_Biome1_ShidePaper",
+    "Mat_Biome1_ShimenawaRope",
+    "Mat_Biome1_ShrineRoof",
+    "Mat_Biome1_ShrineWood"
+  ],
+  "triangleCount": 8276,
+  "worldBounds": {
+    "min": [
+      -0.7324,
+      -0.4989,
+      -0.0282
+    ],
+    "max": [
+      0.7495,
+      0.7604,
+      1.6039
+    ],
+    "size": [
+      1.4819,
+      1.2594,
+      1.632
+    ],
+    "center": [
+      0.0085,
+      0.1307,
+      0.7878
+    ]
+  }
+}

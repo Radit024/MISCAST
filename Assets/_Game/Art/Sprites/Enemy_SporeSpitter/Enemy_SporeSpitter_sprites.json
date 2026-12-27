@@ -1,0 +1,43 @@
+{
+  "characterId": "Enemy_SporeSpitter",
+  "cell": 256,
+  "pixelsPerUnit": 96,
+  "pivotX": 0.5,
+  "pivotY": 0.28,
+  "pitchDegrees": 38.0,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Enemy_SporeSpitter_Idle.png",
+      "columns": 16,
+      "fps": 15.0
+    },
+    {
+      "name": "Move",
+      "file": "Enemy_SporeSpitter_Move.png",
+      "columns": 10,
+      "fps": 15.0
+    },
+    {
+      "name": "Telegraph",
+      "file": "Enemy_SporeSpitter_Telegraph.png",
+      "columns": 18,
+      "fps": 30.0
+    },
+    {
+      "name": "Attack",
+      "file": "Enemy_SporeSpitter_Attack.png",
+      "columns": 16,
+      "fps": 30.0
+    },
+    {
+      "name": "Death",
+      "file": "Enemy_SporeSpitter_Death.png",
+      "columns": 18,
+      "fps": 30.0
+    }
+  ],
+  "contactFrame": 3,
+  "holdFrame": 7,
+  "height": 1.87
+}

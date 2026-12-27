@@ -39,3 +39,11 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e1c4bc122ab53c346b611e343905471a, type: 2}
   - {fileID: 11400000, guid: b0f0c0dd940b6eb4f822b2054f0f18ad, type: 2}
   - {fileID: 11400000, guid: 77d97127535f68943ac220d499cab17c, type: 2}
+  merchantSpritePrefab: {fileID: 2978637289676182638, guid: b603415c5138807479010fa3a6e57d3d, type: 3}
+  merchantCartPrefab: {fileID: 8518496279164607551, guid: e3a25c0d157f2574fa986499cca3594a, type: 3}
+  bossGatePrefab: {fileID: 395146276115493048, guid: 2b5f805e510f5604fa51af3b1cbf16f8, type: 3}
+  rewardGatePrefab: {fileID: 5298720943186053606, guid: 07a7d11779094de4e9ff2fc0d3fd80a0, type: 3}
+  pillarPrefab: {fileID: 8014813595903846163, guid: b12e0b488e03f5e4d8990d284a090ecf, type: 3}
+  stumpPrefab: {fileID: 8401795750249808190, guid: 4b13b4c4daeae5b45a36fb8cc279fbd3, type: 3}
+  briarPrefab: {fileID: 6700011569162460365, guid: 9f9a34b6cc480f3458519f49a7bee837, type: 3}
+  sporePoolMaterial: {fileID: 2100000, guid: 24f78acffd490ef4a8a4919a2a68dd7f, type: 2}
