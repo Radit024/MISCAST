@@ -90,6 +90,7 @@ blender --background Hades/Prop_Biome1_GatesAndShrine.blend --python render_prop
 blender --background Hades/Prop_WallsAndBriar.blend --python render_props.py -- <folder sementara>
 python render_props.py <folder sementara>
 blender --background --factory-startup --python paint_floor.py
+blender --background --factory-startup --python paint_spore_pool.py
 ```
 
 Musuh dan boss dirender dari file di `Hades/`. Ukuran sel dan daftar klip tiap karakter ada di `CHARACTERS` pada `render_sprites.py`. Langkah kedua butuh Pillow. Setelah itu bangun ulang scene dari menu MISCAST di Unity. Rinciannya ada di [sprite-baker](features/sprite-baker/design.md).

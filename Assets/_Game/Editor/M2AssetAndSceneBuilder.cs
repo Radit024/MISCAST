@@ -232,6 +232,7 @@ namespace Miscast.Game.Editor
                 e.isTwoPhaseBoss = true;
                 e.phase2HpThreshold = 0.50f;
                 e.spritePrefab = titaniaSprite;
+                e.sporePoolMaterial = BuildSporePoolMaterial();
                 e.bodyScale = new Vector3(1.55f, 3.1f, 1.55f);
                 e.primaryColor = new Color(0.30f, 0.46f, 0.34f);
                 e.accentColor = new Color(0.42f, 0.92f, 0.60f);
@@ -262,6 +263,7 @@ namespace Miscast.Game.Editor
                 b.pillarPrefab = BuildPropSpritePrefab("Prop_ArenaPillar_A");
                 b.stumpPrefab = BuildPropSpritePrefab("Prop_ArenaPillar_B");
                 b.briarPrefab = BuildPropSpritePrefab("Prop_BriarHedge");
+                b.sporePoolMaterial = BuildSporePoolMaterial();
             });
 
             // 6. Pre-bake M2_Biome1_WitheredForest.unity Scene
@@ -450,6 +452,15 @@ namespace Miscast.Game.Editor
                 Material smear = GetOrCreateSpriteMaterial("Hero_SlashSmear", body.sharedMaterial.shader, zWrite: false);
                 root.AddComponent<HeroSpriteAnimator>().Configure(clip("Idle"), clip("Run"), clip("Slash"), clip("Dash"), body, smear);
             });
+        }
+
+        private static Material BuildSporePoolMaterial()
+        {
+            Material mat = GetOrCreateSpriteMaterial("Hazard_SporePool", Shader.Find("MISCAST/URP/SpriteBillboard"), zWrite: false);
+            mat.SetTexture("_BaseMap", ImportSpriteSheet("Assets/_Game/Art/Textures/Hazard_SporePool.png"));
+            mat.renderQueue = 2980;                                // before every sprite, so feet stay on top
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         private static void ApplyFloorTexture()

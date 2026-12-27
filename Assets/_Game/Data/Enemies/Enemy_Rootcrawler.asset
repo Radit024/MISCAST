@@ -28,6 +28,7 @@ MonoBehaviour:
   isTwoPhaseBoss: 0
   phase2HpThreshold: 0.5
   spritePrefab: {fileID: 9207586263304203196, guid: 03ff9c8bc6273df41834b019bd91f2a0, type: 3}
+  sporePoolMaterial: {fileID: 0}
   bodyScale: {x: 0.85, y: 0.65, z: 1.15}
   primaryColor: {r: 0.24, g: 0.34, b: 0.22, a: 1}
   accentColor: {r: 0.88, g: 0.86, b: 0.8, a: 1}

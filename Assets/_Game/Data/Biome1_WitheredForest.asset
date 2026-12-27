@@ -46,3 +46,4 @@ MonoBehaviour:
   pillarPrefab: {fileID: 8014813595903846163, guid: b12e0b488e03f5e4d8990d284a090ecf, type: 3}
   stumpPrefab: {fileID: 8401795750249808190, guid: 4b13b4c4daeae5b45a36fb8cc279fbd3, type: 3}
   briarPrefab: {fileID: 6700011569162460365, guid: 9f9a34b6cc480f3458519f49a7bee837, type: 3}
+  sporePoolMaterial: {fileID: 2100000, guid: 24f78acffd490ef4a8a4919a2a68dd7f, type: 2}

@@ -333,7 +333,7 @@ namespace Miscast.Game
                 0f,
                 Mathf.Clamp(targetPos.z, -_arenaHalfExtent + 1.5f, _arenaHalfExtent - 1.5f));
             SporeHazardZone hazard = poolGo.AddComponent<SporeHazardZone>();
-            hazard.Initialize(radius: 1.9f, tickDamage: 7, lifetimeSeconds: 5.5f);
+            hazard.Initialize(radius: 1.9f, tickDamage: 7, lifetimeSeconds: 5.5f, surface: _def.sporePoolMaterial);
         }
 
         private void MoveClamped(Vector3 delta)

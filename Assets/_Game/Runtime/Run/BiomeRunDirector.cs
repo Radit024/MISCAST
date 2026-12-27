@@ -408,7 +408,8 @@ namespace Miscast.Game
             go.transform.SetParent(_roomObstaclesRoot.transform, false);
             go.transform.position = pos;
             var hz = go.AddComponent<SporeHazardZone>();
-            hz.Initialize(radius, tickDamage: 6, lifetimeSeconds: -1f);
+            hz.Initialize(radius, tickDamage: 6, lifetimeSeconds: -1f,
+                surface: biomeDefinition != null ? biomeDefinition.sporePoolMaterial : null);
         }
 
         private void SpawnCombatWave(int roomNumber, int waveIndex)

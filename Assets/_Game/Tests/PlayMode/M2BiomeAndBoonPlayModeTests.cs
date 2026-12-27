@@ -498,6 +498,25 @@ namespace Miscast.Game.Tests
         }
 
         [UnityTest]
+        public IEnumerator SporePool_PaintedRimMatchesDamageRadius_AndHurtsAfterWarmup()
+        {
+            yield return BuildTestRig();
+            Material surface = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Hazard_SporePool.mat");
+            Assert.IsNotNull(surface);
+            _player.transform.position = Vector3.zero;
+            SporeHazardZone pool = Track(new GameObject("TestPool")).AddComponent<SporeHazardZone>();
+            pool.Initialize(1.9f, 7, surface: surface);
+
+            Transform visual = pool.transform.Find("Visual_SporePool");
+            Assert.AreEqual(1.9f, visual.lossyScale.x * 0.5f / SporeHazardZone.SheetMargin, 0.001f);
+
+            yield return new WaitForSeconds(0.3f);
+            Assert.AreEqual(_player.MaxHp, _player.CurrentHp, "No damage while the pool is still forming.");
+            yield return WaitUntilOrTimeout(() => _player.CurrentHp < _player.MaxHp, 1.5f);
+            Assert.AreEqual(_player.MaxHp - 7, _player.CurrentHp);
+        }
+
+        [UnityTest]
         public IEnumerator RoomPillarSprites_KeepTheirFootprint()
         {
             yield return BuildTestRig();

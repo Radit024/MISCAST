@@ -31,6 +31,8 @@ namespace Miscast.Game
         public float phase2HpThreshold = 0.50f;
         [Tooltip("Animated 8-direction sprite. Empty: placeholder shapes.")]
         public GameObject spritePrefab;
+        [Tooltip("Surface of the spore pools this enemy leaves. Empty: a plain disc.")]
+        public Material sporePoolMaterial;
         public Vector3 bodyScale = new Vector3(0.85f, 0.65f, 1.15f);
         public Color primaryColor = new Color(0.24f, 0.34f, 0.22f);
         public Color accentColor = new Color(0.72f, 0.88f, 0.32f);

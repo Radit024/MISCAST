@@ -293,6 +293,9 @@ namespace Miscast.Game.Tests
             Assert.AreEqual(new Vector2Int(416, 416), SheetSize(biome.pillarPrefab));
             Assert.AreEqual(new Vector2Int(416, 416), SheetSize(biome.stumpPrefab));
             Assert.AreEqual(new Vector2Int(448, 448), SheetSize(biome.briarPrefab));
+            Texture pool = biome.sporePoolMaterial.GetTexture("_BaseMap");
+            Assert.AreEqual(new Vector2Int(448 * SporeHazardZone.SheetFrames, 448), new Vector2Int(pool.width, pool.height));
+            Assert.AreSame(biome.sporePoolMaterial, biome.biomeBossEnemy.sporePoolMaterial);
             foreach (MerchantItemSO item in biome.merchantItems)
             {
                 Assert.AreEqual(new Vector2Int(640, 320), SheetSize(item.tablePrefab), item.itemId);

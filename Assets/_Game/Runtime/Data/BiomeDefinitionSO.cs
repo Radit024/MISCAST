@@ -48,5 +48,6 @@ namespace Miscast.Game
         public GameObject pillarPrefab;
         public GameObject stumpPrefab;
         public GameObject briarPrefab;
+        public Material sporePoolMaterial;
     }
 }
