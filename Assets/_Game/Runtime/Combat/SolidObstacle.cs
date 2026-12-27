@@ -19,6 +19,15 @@ namespace Miscast.Game
         private void OnEnable() => Active.Add(this);
         private void OnDisable() => Active.Remove(this);
 
+        /// <summary>Invisible blocker of the given width and depth, for props whose visual is a flat sprite.</summary>
+        public static void AddFootprint(Transform prop, Vector2 size)
+        {
+            var solid = new GameObject("Footprint");
+            solid.transform.SetParent(prop, false);
+            solid.transform.localScale = new Vector3(size.x, 1f, size.y);
+            solid.AddComponent<SolidObstacle>();
+        }
+
         private Rect Footprint(float inflate)
         {
             Vector3 p = transform.position;

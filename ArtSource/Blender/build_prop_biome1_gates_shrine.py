@@ -2,6 +2,7 @@
 Prop_Biome1_GatesAndShrine: arena kit for the Withered Fairy Forest. Each object pivots at its base.
 
   Prop_ForestGate      elven stone arch choked by roots; the keystone shows the reward (front -Y)
+  Prop_ForestVeil      green light that fills the gate when it leads somewhere
   Prop_SpiritShrine    Japanese spirit altar for the contracts, bound with shimenawa and shide
   Prop_ArenaPillar_A   broken marble column, 1.2 m wide and 2.2 m tall like the arena collider
   Prop_ArenaPillar_B   gnarled root stump with the same footprint
@@ -47,7 +48,7 @@ def rope(points, r, turns=1.0, closed=False):
 
 def main():
     m = Model("Prop_Biome1_GatesAndShrine", 1.6)
-    m.layout = {"Prop_ForestGate": (-2.1, 0, 0), "Prop_SpiritShrine": (0.35, 0, 0), "Prop_ArenaPillar_A": (2.0, 0, 0), "Prop_ArenaPillar_B": (3.6, 0, 0)}
+    m.layout = {"Prop_ForestGate": (-2.1, 0, 0), "Prop_SpiritShrine": (0.35, 0, 0), "Prop_ArenaPillar_A": (2.0, 0, 0), "Prop_ArenaPillar_B": (3.6, 0, 0), "Prop_ForestVeil": (-2.1, 0, 0)}
     M = m.material
     M("marble", "Mat_Biome1_AgedMarble", "#A9A896", rough=0.5)
     M("stone", "Mat_Biome1_DarkStone", "#55564F")
@@ -207,6 +208,19 @@ def main():
         q = math.radians(a)
         p, n = s.nearest((math.sin(q) * 0.5, -math.cos(q) * 0.5, z))
         m.add(lathe([(r * 0.35, -0.020), (r, -0.008), (r * 1.02, 0.008), (r * 0.70, 0.040), (r * 0.2, 0.054)], tuple(p + n * r * 0.30), 12), "moss" if r > 0.1 else "fung", ao=0.4, **B)
+    # -------------------------------------------------------------- veil
+    M("veil", "Mat_Biome1_VeilGlow", "#0E4A3C")
+    M("swirl", "Mat_Biome1_SwirlGlow", "#4CF0B0", glow=4)
+    E = dict(obj="Prop_ForestVeil")
+    arch = [(-0.92, 0.12), (0.92, 0.12), (0.92, ztop)] + [(math.cos(a) * 0.92, ztop + math.sin(a) * 0.70) for a in [k * math.pi / 10 for k in range(1, 10)]] + [(-0.92, ztop)]
+    m.add(slab(arch, 0.03, center=(0, 0.10, 0)), "veil", ao=0, flat=True, **E)
+    for arm in range(3):
+        pts = []
+        for k in range(13):
+            a = arm * 2 * math.pi / 3 - k * 0.42
+            r = 0.08 + k * 0.060
+            pts.append((math.cos(a) * r, 0.065, 1.42 + math.sin(a) * r * 1.35))
+        m.add(tube(pts, [0.012 + 0.028 * math.sin(math.pi * i / 12) for i in range(13)], seg=6, sub=3), "swirl", ao=0, **E)
     m.build()
 
     names = [o.name for o in m.objects]

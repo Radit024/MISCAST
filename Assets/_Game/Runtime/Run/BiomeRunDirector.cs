@@ -684,6 +684,16 @@ namespace Miscast.Game
                 _ => new Color(0.90f, 0.66f, 0.16f)
             };
 
+            if (reward == RoomRewardKind.BossChamber && biomeDefinition != null && biomeDefinition.bossGatePrefab != null)
+            {
+                var gate = new GameObject($"ExitDoor_{reward}");
+                gate.transform.SetParent(_doorsRoot.transform, false);
+                gate.transform.position = new Vector3(position.x, 0f, position.z);
+                Instantiate(biomeDefinition.bossGatePrefab, gate.transform);
+                _activeDoors.Add(new DoorEntry { Transform = gate.transform, Reward = reward, Label = label });
+                return;
+            }
+
             GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             pad.name = $"ExitDoor_{reward}";
             SafeMaterialUtil.RemoveColliderSafe(pad);
@@ -853,7 +863,10 @@ namespace Miscast.Game
             }
         }
 
-        public void EnsureEnvironmentBuilt(Func<string, Color, Material> materialProvider)
+        /// <param name="propSpawner">Places a prop sprite by id under a parent. Without it, plain blocks stand in.</param>
+        public void EnsureEnvironmentBuilt(
+            Func<string, Color, Material> materialProvider,
+            Func<string, Transform, GameObject> propSpawner = null)
         {
             if (_environmentRoot == null)
             {
@@ -898,17 +911,20 @@ namespace Miscast.Game
             _campPropsRoot = new GameObject("CampProps_MejaKafe");
             _campPropsRoot.transform.SetParent(_environmentRoot.transform, false);
 
-            CreateBlock("MejaKafeKayu", _campPropsRoot.transform, new Vector3(-2.4f, 0.45f, -2.0f), new Vector3(2.4f, 0.9f, 1.3f), woodMat, true);
-            CreateBlock("BangkuKafe_1", _campPropsRoot.transform, new Vector3(-2.4f, 0.25f, -1.05f), new Vector3(2.2f, 0.5f, 0.45f), woodMat, false);
-            CreateBlock("BangkuKafe_2", _campPropsRoot.transform, new Vector3(-2.4f, 0.25f, -2.95f), new Vector3(2.2f, 0.5f, 0.45f), woodMat, false);
+            if (!TryCreateCampProp("MejaKafe", "Prop_CafeTable", new Vector3(-2.4f, 0f, -2.0f), new Vector2(2.3f, 2.2f), propSpawner))
+            {
+                CreateBlock("MejaKafeKayu", _campPropsRoot.transform, new Vector3(-2.4f, 0.45f, -2.0f), new Vector3(2.4f, 0.9f, 1.3f), woodMat, true);
+                CreateBlock("BangkuKafe_1", _campPropsRoot.transform, new Vector3(-2.4f, 0.25f, -1.05f), new Vector3(2.2f, 0.5f, 0.45f), woodMat, false);
+                CreateBlock("BangkuKafe_2", _campPropsRoot.transform, new Vector3(-2.4f, 0.25f, -2.95f), new Vector3(2.2f, 0.5f, 0.45f), woodMat, false);
 
-            GameObject lantern = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            lantern.name = "JangkarJiwaMeja";
-            SafeMaterialUtil.RemoveColliderSafe(lantern);
-            lantern.transform.SetParent(_campPropsRoot.transform, false);
-            lantern.transform.position = new Vector3(-2.4f, 1.12f, -2.0f);
-            lantern.transform.localScale = new Vector3(0.32f, 0.24f, 0.32f);
-            lantern.GetComponent<Renderer>().sharedMaterial = lanternMat;
+                GameObject lantern = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                lantern.name = "JangkarJiwaMeja";
+                SafeMaterialUtil.RemoveColliderSafe(lantern);
+                lantern.transform.SetParent(_campPropsRoot.transform, false);
+                lantern.transform.position = new Vector3(-2.4f, 1.12f, -2.0f);
+                lantern.transform.localScale = new Vector3(0.32f, 0.24f, 0.32f);
+                lantern.GetComponent<Renderer>().sharedMaterial = lanternMat;
+            }
 
             GameObject campLight = new GameObject("CampLanternLight");
             campLight.transform.SetParent(_campPropsRoot.transform, false);
@@ -919,30 +935,68 @@ namespace Miscast.Game
             pt.range = 15f;
             pt.intensity = 2.2f;
 
-            CreateBlock("Pos_Pedagang", _campPropsRoot.transform, new Vector3(-6.8f, 1.1f, 2.6f), new Vector3(2.8f, 2.2f, 2.5f), tentMat, true);
-            CreateBlock("Pos_PandaiBesi", _campPropsRoot.transform, new Vector3(-6.2f, 0.7f, -5.5f), new Vector3(1.8f, 1.4f, 1.6f), lanternMat, true);
-            CreateBlock("Pos_AhliRune", _campPropsRoot.transform, new Vector3(5.2f, 0.8f, 2.4f), new Vector3(1.2f, 1.6f, 1.2f), runeMat, true);
-            CreateBlock("Pos_Necromancer", _campPropsRoot.transform, new Vector3(6.6f, 0.65f, -1.4f), new Vector3(1.8f, 1.3f, 1.1f), wallMat, true);
-            CreateBlock("Pos_Koki", _campPropsRoot.transform, new Vector3(4.0f, 0.45f, -5.5f), new Vector3(1.5f, 0.9f, 1.5f), lanternMat, true);
+            CreateCampPost("Pos_Pedagang", "Prop_MerchantCart", new Vector2(2.6f, 1.1f), new Vector3(-6.8f, 1.1f, 2.6f), new Vector3(2.8f, 2.2f, 2.5f), tentMat, propSpawner);
+            CreateCampPost("Pos_PandaiBesi", "Prop_CampForge", new Vector2(2.0f, 1.2f), new Vector3(-6.2f, 0.7f, -5.5f), new Vector3(1.8f, 1.4f, 1.6f), lanternMat, propSpawner);
+            CreateCampPost("Pos_AhliRune", "Prop_CampRune", new Vector2(1.3f, 1.2f), new Vector3(5.2f, 0.8f, 2.4f), new Vector3(1.2f, 1.6f, 1.2f), runeMat, propSpawner);
+            CreateCampPost("Pos_Necromancer", "Prop_CampAltar", new Vector2(1.9f, 1.0f), new Vector3(6.6f, 0.65f, -1.4f), new Vector3(1.8f, 1.3f, 1.1f), wallMat, propSpawner);
+            CreateCampPost("Pos_Koki", "Prop_CampKitchen", new Vector2(1.7f, 1.3f), new Vector3(4.0f, 0.45f, -5.5f), new Vector3(1.5f, 0.9f, 1.5f), lanternMat, propSpawner);
 
-            GameObject gatePad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            gatePad.name = "GerbangAbyss_Biome1";
-            SafeMaterialUtil.RemoveColliderSafe(gatePad);
-            gatePad.transform.SetParent(_campPropsRoot.transform, false);
-            gatePad.transform.position = new Vector3(0f, 0.06f, arenaHalfExtent - 2.3f);
-            gatePad.transform.localScale = new Vector3(3.4f, 0.08f, 3.4f);
-            gatePad.GetComponent<Renderer>().sharedMaterial = gateMat;
-            _campGateTransform = gatePad.transform;
+            if (!TryCreateCampProp("GerbangAbyss_Biome1", "Prop_CampGate", new Vector3(0f, 0f, arenaHalfExtent - 2.3f), null, propSpawner))
+            {
+                GameObject gatePad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                gatePad.name = "GerbangAbyss_Biome1";
+                SafeMaterialUtil.RemoveColliderSafe(gatePad);
+                gatePad.transform.SetParent(_campPropsRoot.transform, false);
+                gatePad.transform.position = new Vector3(0f, 0.06f, arenaHalfExtent - 2.3f);
+                gatePad.transform.localScale = new Vector3(3.4f, 0.08f, 3.4f);
+                gatePad.GetComponent<Renderer>().sharedMaterial = gateMat;
 
-            CreateBlock("GerbangPilar_Kiri", _campPropsRoot.transform, new Vector3(-1.9f, 1.6f, arenaHalfExtent - 1.7f), new Vector3(0.55f, 3.2f, 0.55f), gateMat, false);
-            CreateBlock("GerbangPilar_Kanan", _campPropsRoot.transform, new Vector3(1.9f, 1.6f, arenaHalfExtent - 1.7f), new Vector3(0.55f, 3.2f, 0.55f), gateMat, false);
-            CreateBlock("GerbangAmbang_Atas", _campPropsRoot.transform, new Vector3(0f, 3.3f, arenaHalfExtent - 1.7f), new Vector3(4.5f, 0.45f, 0.65f), gateMat, false);
+                CreateBlock("GerbangPilar_Kiri", _campPropsRoot.transform, new Vector3(-1.9f, 1.6f, arenaHalfExtent - 1.7f), new Vector3(0.55f, 3.2f, 0.55f), gateMat, false);
+                CreateBlock("GerbangPilar_Kanan", _campPropsRoot.transform, new Vector3(1.9f, 1.6f, arenaHalfExtent - 1.7f), new Vector3(0.55f, 3.2f, 0.55f), gateMat, false);
+                CreateBlock("GerbangAmbang_Atas", _campPropsRoot.transform, new Vector3(0f, 3.3f, arenaHalfExtent - 1.7f), new Vector3(4.5f, 0.45f, 0.65f), gateMat, false);
+            }
+            _campGateTransform = _campPropsRoot.transform.Find("GerbangAbyss_Biome1");
 
             _roomObstaclesRoot = new GameObject("RoomObstacles");
             _roomObstaclesRoot.transform.SetParent(_environmentRoot.transform, false);
 
             _doorsRoot = new GameObject("RewardDoors");
             _doorsRoot.transform.SetParent(_environmentRoot.transform, false);
+        }
+
+        private void CreateCampPost(
+            string postName,
+            string propId,
+            Vector2 footprint,
+            Vector3 blockPosition,
+            Vector3 blockScale,
+            Material blockMat,
+            Func<string, Transform, GameObject> propSpawner)
+        {
+            var ground = new Vector3(blockPosition.x, 0f, blockPosition.z);
+            if (TryCreateCampProp(postName, propId, ground, footprint, propSpawner)) return;
+            CreateBlock(postName, _campPropsRoot.transform, blockPosition, blockScale, blockMat, true);
+        }
+
+        private bool TryCreateCampProp(
+            string propName,
+            string propId,
+            Vector3 position,
+            Vector2? footprint,
+            Func<string, Transform, GameObject> propSpawner)
+        {
+            if (propSpawner == null) return false;
+
+            var prop = new GameObject(propName);
+            prop.transform.SetParent(_campPropsRoot.transform, false);
+            prop.transform.position = position;
+            if (propSpawner(propId, prop.transform) == null)
+            {
+                DestroyImmediate(prop);
+                return false;
+            }
+            if (footprint.HasValue) SolidObstacle.AddFootprint(prop.transform, footprint.Value);
+            return true;
         }
 
         private static void CreateBlock(

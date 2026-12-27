@@ -70,12 +70,7 @@ namespace Miscast.Game
             var prop = new GameObject(propName);
             prop.transform.SetParent(transform, false);
             prop.transform.localPosition = localPosition;
-
-            var solid = new GameObject("Footprint");             // SolidObstacle reads its size from the scale
-            solid.transform.SetParent(prop.transform, false);
-            solid.transform.localScale = new Vector3(footprint.x, 1f, footprint.y);
-            solid.AddComponent<SolidObstacle>();
-
+            SolidObstacle.AddFootprint(prop.transform, footprint);
             return Instantiate(prefab, prop.transform).GetComponent<PropSprite>();
         }
 

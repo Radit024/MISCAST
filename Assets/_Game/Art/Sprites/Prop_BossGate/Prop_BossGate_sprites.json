@@ -1,0 +1,17 @@
+{
+  "characterId": "Prop_BossGate",
+  "cell": 704,
+  "pixelsPerUnit": 106.66666666666667,
+  "pivotX": 0.5,
+  "pivotY": 0.22,
+  "pitchDegrees": 38.0,
+  "rows": 1,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Prop_BossGate_Idle.png",
+      "columns": 1,
+      "fps": 0.0
+    }
+  ]
+}

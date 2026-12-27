@@ -477,6 +477,55 @@ namespace Miscast.Game.Tests
             Assert.Less(_player.transform.position.z, table.z - 0.5f);
         }
 
+        [UnityTest]
+        public IEnumerator BossGate_ShowsSpriteAndLeadsToBossRoom()
+        {
+            yield return BuildTestRig();
+            _biome.bossGatePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Prop_BossGate_Sprite.prefab");
+            Assert.IsNotNull(_biome.bossGatePrefab);
+            _director.StartNewRun(explicitSeed: 55555);
+            _director.EnterBiomeRoom(9, null);
+            yield return null;
+
+            GameObject gate = GameObject.Find("ExitDoor_BossChamber");
+            Assert.IsNotNull(gate);
+            Assert.IsNotNull(gate.GetComponentInChildren<PropSprite>());
+
+            _player.transform.position = gate.transform.position + Vector3.back * 1.2f;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(10, _director.CurrentRoomNumber);
+        }
+
+        [UnityTest]
+        public IEnumerator CampProps_TableBlocksDash_AndGateStartsRun()
+        {
+            var arena = new GameObject("CampPropsRig");
+            Track(arena);
+            BiomeRunDirector director = arena.AddComponent<BiomeRunDirector>();
+            GameObject previous = GameObject.Find("M2_BiomeArena");
+            if (previous != null) Object.DestroyImmediate(previous);
+            director.EnsureEnvironmentBuilt(null, (id, parent) => Object.Instantiate(
+                UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/_Game/Prefabs/{id}_Sprite.prefab"), parent));
+            director.enabled = false;
+            Track(GameObject.Find("M2_BiomeArena"));
+
+            yield return BuildTestRig();
+            Transform camp = GameObject.Find("CampProps_MejaKafe").transform;
+            Vector3 table = camp.Find("MejaKafe").position;
+            _player.transform.position = table + Vector3.forward * 2.2f;
+            _player.Input.SetAimOverride(Vector3.back);
+            _player.Input.InjectDash();
+            yield return null;
+            yield return WaitUntilOrTimeout(() => !_player.IsDashing, 1f);
+            Assert.Greater(_player.transform.position.z, table.z + 1.1f);
+
+            _player.transform.position = camp.Find("GerbangAbyss_Biome1").position + Vector3.back * 1.5f;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, _director.CurrentRoomNumber);
+        }
+
         private HeroSpriteAnimator GiveHeroSprite()
         {
             var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Hero_Miscast_Sprite.prefab");

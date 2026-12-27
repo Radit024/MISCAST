@@ -39,5 +39,7 @@ namespace Miscast.Game
         public GameObject merchantSpritePrefab;
         [Tooltip("Empty: a plain block stands in for the cart.")]
         public GameObject merchantCartPrefab;
+        [Tooltip("Empty: a red pad and pillar stand in for the gate.")]
+        public GameObject bossGatePrefab;
     }
 }

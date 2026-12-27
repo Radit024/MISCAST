@@ -81,10 +81,12 @@ blender --background Anime/Hero_Miscast_Anime.blend --python render_sprites.py -
 python render_sprites.py Hero_Miscast <folder sementara>
 ```
 
-Pedagang memakai `Anime/NPC_Merchant_Anime.blend`. Gerobak dan meja toko dirender dari satu sudut kamera game:
+Pedagang memakai `Anime/NPC_Merchant_Anime.blend`. Properti (gerobak, meja toko, gerbang, pos kemah, meja kafe) dirender dari satu sudut kamera game:
 
 ```
 blender --background Hades/Prop_MerchantCart.blend --python render_props.py -- <folder sementara>
+blender --background Hades/Prop_CampAndBossGate.blend --python render_props.py -- <folder sementara>
+blender --background Hades/Prop_Biome1_GatesAndShrine.blend --python render_props.py -- <folder sementara>
 python render_props.py <folder sementara>
 ```
 

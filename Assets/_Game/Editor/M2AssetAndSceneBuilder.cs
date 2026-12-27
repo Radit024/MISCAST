@@ -256,6 +256,7 @@ namespace Miscast.Game.Editor
                 b.merchantItems = shopItems;
                 b.merchantSpritePrefab = merchantSprite;
                 b.merchantCartPrefab = BuildPropSpritePrefab("Prop_MerchantCart");
+                b.bossGatePrefab = BuildPropSpritePrefab("Prop_BossGate");
             });
 
             // 6. Pre-bake M2_Biome1_WitheredForest.unity Scene
@@ -304,7 +305,7 @@ namespace Miscast.Game.Editor
 
             GameObject directorGo = new GameObject("M2_BiomeRunDirector");
             BiomeRunDirector director = directorGo.AddComponent<BiomeRunDirector>();
-            director.EnsureEnvironmentBuilt(GetOrCreateMaterial);
+            director.EnsureEnvironmentBuilt(GetOrCreateMaterial, SpawnPropSprite);
             director.Bind(player, isoCam, biome1, eventBus);
 
             GameObject esGo = new GameObject("EventSystem");
@@ -431,6 +432,15 @@ namespace Miscast.Game.Editor
                 Material smear = GetOrCreateSpriteMaterial("Hero_SlashSmear", body.sharedMaterial.shader, zWrite: false);
                 root.AddComponent<HeroSpriteAnimator>().Configure(clip("Idle"), clip("Run"), clip("Slash"), clip("Dash"), body, smear);
             });
+        }
+
+        private static GameObject SpawnPropSprite(string propId, Transform parent)
+        {
+            GameObject prefab = BuildPropSpritePrefab(propId);
+            if (prefab == null) return null;
+            GameObject prop = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            prop.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);   // faces the camera in edit mode too
+            return prop;
         }
 
         private static GameObject BuildPropSpritePrefab(string propId)

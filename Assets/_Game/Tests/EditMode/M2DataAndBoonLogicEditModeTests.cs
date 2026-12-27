@@ -3,6 +3,7 @@ using System.IO;
 using Miscast.Game.Editor;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Miscast.Game.Tests
@@ -217,6 +218,35 @@ namespace Miscast.Game.Tests
         }
 
         [Test]
+        public void CampScene_PropsAreSpritesAndOnlyTheGateIsPassable()
+        {
+            var scene = EditorSceneManager.OpenScene(M2AssetAndSceneBuilder.SceneAssetPath, OpenSceneMode.Additive);
+            try
+            {
+                Transform camp = null;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    if (root.name == "M2_BiomeArena") camp = root.transform.Find("CampProps_MejaKafe");
+                }
+                Assert.IsNotNull(camp);
+                foreach (string post in new[] { "Pos_Pedagang", "Pos_PandaiBesi", "Pos_AhliRune", "Pos_Necromancer", "Pos_Koki", "MejaKafe" })
+                {
+                    Transform t = camp.Find(post);
+                    Assert.IsNotNull(t, post);
+                    Assert.IsNotNull(t.GetComponentInChildren<PropSprite>(), post);
+                    Assert.IsNotNull(t.GetComponentInChildren<SolidObstacle>(), post);
+                }
+                Transform gate = camp.Find("GerbangAbyss_Biome1");
+                Assert.IsNotNull(gate.GetComponentInChildren<PropSprite>());
+                Assert.IsNull(gate.GetComponentInChildren<SolidObstacle>());
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, removeScene: true);
+            }
+        }
+
+        [Test]
         public void ShopProps_UseFullResolutionSheets()
         {
             var biome = AssetDatabase.LoadAssetAtPath<BiomeDefinitionSO>($"{M2AssetAndSceneBuilder.DataPath}/Biome1_WitheredForest.asset");
@@ -226,6 +256,7 @@ namespace Miscast.Game.Tests
                 return new Vector2Int(sheet.width, sheet.height);
             }
             Assert.AreEqual(new Vector2Int(608, 608), SheetSize(biome.merchantCartPrefab));
+            Assert.AreEqual(new Vector2Int(704, 704), SheetSize(biome.bossGatePrefab));
             foreach (MerchantItemSO item in biome.merchantItems)
             {
                 Assert.AreEqual(new Vector2Int(640, 320), SheetSize(item.tablePrefab), item.itemId);

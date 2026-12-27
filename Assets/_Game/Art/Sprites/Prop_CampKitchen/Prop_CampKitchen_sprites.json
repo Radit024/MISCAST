@@ -1,0 +1,17 @@
+{
+  "characterId": "Prop_CampKitchen",
+  "cell": 448,
+  "pixelsPerUnit": 111.30434782608697,
+  "pivotX": 0.5,
+  "pivotY": 0.28,
+  "pitchDegrees": 38.0,
+  "rows": 1,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Prop_CampKitchen_Idle.png",
+      "columns": 1,
+      "fps": 0.0
+    }
+  ]
+}
