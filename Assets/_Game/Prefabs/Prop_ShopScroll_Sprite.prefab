@@ -105,3 +105,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Miscast.Game::Miscast.Game.PropSprite
   body: {fileID: 3049566377797288325}
   states: 2
+  state: 0
+  towardCamera: 0.2

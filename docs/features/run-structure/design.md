@@ -39,3 +39,4 @@ Satu run adalah pendakian dari dasar Labirin Abyss ke Istana Aldris melewati 4 b
 ## History
 - 2026-11-27: designed.
 - 2026-12-27: gerbang boss memakai sprite bertema Titania, dan kelima pos di kemah punya bentuk sesuai peran teman. Gerbang kemah dan meja kafe ikut diganti. Pos dan meja menahan pemain.
+- 2026-12-27: pintu hadiah memakai gerbang batu dengan lambang hadiah di tabirnya (bulu, petir, perisai, tetes air, koin, kamera). Pilar, semak duri, dinding, dan lantai ikut diganti; ukuran tabrakannya tidak berubah.

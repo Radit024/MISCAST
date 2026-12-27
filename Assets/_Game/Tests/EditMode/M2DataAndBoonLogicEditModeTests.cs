@@ -218,6 +218,38 @@ namespace Miscast.Game.Tests
         }
 
         [Test]
+        public void ArenaScene_WallPiecesKeepTheirStates_AndFloorIsTextured()
+        {
+            var scene = EditorSceneManager.OpenScene(M2AssetAndSceneBuilder.SceneAssetPath, OpenSceneMode.Additive);
+            try
+            {
+                Transform arena = null;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    if (root.name == "M2_BiomeArena") arena = root.transform;
+                }
+                Assert.IsNotNull(arena);
+                Assert.IsNotNull(arena.Find("ArenaFloor").GetComponent<Renderer>().sharedMaterial.GetTexture("_BaseMap"));
+                Assert.IsFalse(arena.Find("Wall_North").GetComponent<Renderer>().enabled);
+
+                PropSprite[] pieces = arena.Find("ArenaWalls").GetComponentsInChildren<PropSprite>();
+                Assert.AreEqual(4 * 14 + 4, pieces.Length);
+                foreach (PropSprite piece in pieces)
+                {
+                    Vector3 p = piece.transform.parent.position;
+                    bool sideRun = Mathf.Abs(p.x) > 10.6f;
+                    bool endRun = Mathf.Abs(p.z) > 10.6f;
+                    int kind = sideRun && endRun ? 2 : sideRun ? 1 : 0;
+                    Assert.AreEqual(kind, piece.State / 3, $"{p} state {piece.State}");
+                }
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, removeScene: true);
+            }
+        }
+
+        [Test]
         public void CampScene_PropsAreSpritesAndOnlyTheGateIsPassable()
         {
             var scene = EditorSceneManager.OpenScene(M2AssetAndSceneBuilder.SceneAssetPath, OpenSceneMode.Additive);
@@ -257,6 +289,10 @@ namespace Miscast.Game.Tests
             }
             Assert.AreEqual(new Vector2Int(608, 608), SheetSize(biome.merchantCartPrefab));
             Assert.AreEqual(new Vector2Int(704, 704), SheetSize(biome.bossGatePrefab));
+            Assert.AreEqual(new Vector2Int(576 * 6, 576), SheetSize(biome.rewardGatePrefab));
+            Assert.AreEqual(new Vector2Int(416, 416), SheetSize(biome.pillarPrefab));
+            Assert.AreEqual(new Vector2Int(416, 416), SheetSize(biome.stumpPrefab));
+            Assert.AreEqual(new Vector2Int(448, 448), SheetSize(biome.briarPrefab));
             foreach (MerchantItemSO item in biome.merchantItems)
             {
                 Assert.AreEqual(new Vector2Int(640, 320), SheetSize(item.tablePrefab), item.itemId);

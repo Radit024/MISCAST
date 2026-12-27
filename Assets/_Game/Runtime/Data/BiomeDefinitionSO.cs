@@ -41,5 +41,12 @@ namespace Miscast.Game
         public GameObject merchantCartPrefab;
         [Tooltip("Empty: a red pad and pillar stand in for the gate.")]
         public GameObject bossGatePrefab;
+        [Tooltip("One state per reward. Empty: a coloured pad and pillar stand in.")]
+        public GameObject rewardGatePrefab;
+
+        [Header("Obstacles (empty: plain blocks)")]
+        public GameObject pillarPrefab;
+        public GameObject stumpPrefab;
+        public GameObject briarPrefab;
     }
 }

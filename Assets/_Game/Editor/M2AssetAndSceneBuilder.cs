@@ -34,6 +34,7 @@ namespace Miscast.Game.Editor
         public const string HeroSpritesPath = SpritesPath + "/Hero_Miscast";
         public const string HeroSpritePrefabPath = "Assets/_Game/Prefabs/Hero_Miscast_Sprite.prefab";
         public const string HeroControllerPath = "Assets/_Game/Animations/Hero_Miscast.controller";
+        private const string FloorTexturePath = "Assets/_Game/Art/Textures/Floor_ElvenSlabs.png";
         public const string SceneAssetPath = "Assets/_Game/Scenes/M2_Biome1_WitheredForest.unity";
 
         static M2AssetAndSceneBuilder()
@@ -257,6 +258,10 @@ namespace Miscast.Game.Editor
                 b.merchantSpritePrefab = merchantSprite;
                 b.merchantCartPrefab = BuildPropSpritePrefab("Prop_MerchantCart");
                 b.bossGatePrefab = BuildPropSpritePrefab("Prop_BossGate");
+                b.rewardGatePrefab = BuildPropSpritePrefab("Prop_RewardGate");
+                b.pillarPrefab = BuildPropSpritePrefab("Prop_ArenaPillar_A");
+                b.stumpPrefab = BuildPropSpritePrefab("Prop_ArenaPillar_B");
+                b.briarPrefab = BuildPropSpritePrefab("Prop_BriarHedge");
             });
 
             // 6. Pre-bake M2_Biome1_WitheredForest.unity Scene
@@ -305,7 +310,20 @@ namespace Miscast.Game.Editor
 
             GameObject directorGo = new GameObject("M2_BiomeRunDirector");
             BiomeRunDirector director = directorGo.AddComponent<BiomeRunDirector>();
-            director.EnsureEnvironmentBuilt(GetOrCreateMaterial, SpawnPropSprite);
+            var propPrefabs = new Dictionary<string, GameObject>();
+            director.EnsureEnvironmentBuilt(GetOrCreateMaterial, (propId, parent) =>
+            {
+                if (!propPrefabs.TryGetValue(propId, out GameObject prefab))
+                {
+                    propPrefabs[propId] = prefab = BuildPropSpritePrefab(propId);
+                }
+                return SpawnPropSprite(prefab, parent);
+            });
+            foreach (PropSprite prop in UnityEngine.Object.FindObjectsByType<PropSprite>())
+            {
+                PrefabUtility.RecordPrefabInstancePropertyModifications(prop);   // or the scene drops the wall states
+            }
+            ApplyFloorTexture();
             director.Bind(player, isoCam, biome1, eventBus);
 
             GameObject esGo = new GameObject("EventSystem");
@@ -434,9 +452,19 @@ namespace Miscast.Game.Editor
             });
         }
 
-        private static GameObject SpawnPropSprite(string propId, Transform parent)
+        private static void ApplyFloorTexture()
         {
-            GameObject prefab = BuildPropSpritePrefab(propId);
+            Material floor = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsPath}/M2_ArenaFloor.mat");
+            Texture2D slabs = AssetDatabase.LoadAssetAtPath<Texture2D>(FloorTexturePath);
+            if (floor == null || slabs == null) return;
+            floor.SetTexture("_BaseMap", slabs);
+            floor.SetTextureScale("_BaseMap", Vector2.one * 3f);   // one tile covers 7 m of the 21 m arena
+            floor.SetFloat("_Smoothness", 0.1f);
+            EditorUtility.SetDirty(floor);
+        }
+
+        private static GameObject SpawnPropSprite(GameObject prefab, Transform parent)
+        {
             if (prefab == null) return null;
             GameObject prop = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
             prop.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);   // faces the camera in edit mode too

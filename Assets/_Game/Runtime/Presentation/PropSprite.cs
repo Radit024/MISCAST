@@ -8,17 +8,20 @@ namespace Miscast.Game
     /// </summary>
     public class PropSprite : MonoBehaviour
     {
-        // Less than the characters' offset, so their feet win where both lie flat on the floor
-        private const float TowardCamera = 0.2f;
-
         [SerializeField] private MeshRenderer body;
         [SerializeField] private int states = 1;
+        [SerializeField] private int state;
+        [Tooltip("Less than the characters' offset, so their feet win where both lie flat on the floor.")]
+        [SerializeField] private float towardCamera = 0.2f;
 
         private static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
         private MaterialPropertyBlock _mpb;
         private Camera _camera;
 
-        public int State { get; private set; }
+        public int State => state;
+
+        /// <summary>Raise it for props that always stand in front of the characters.</summary>
+        public float TowardCamera { get => towardCamera; set => towardCamera = value; }
 
         public void Configure(int stateCount, MeshRenderer bodyRenderer)
         {
@@ -26,11 +29,16 @@ namespace Miscast.Game
             body = bodyRenderer;
         }
 
-        public void SetState(int state)
+        private void OnEnable()
         {
-            State = Mathf.Clamp(state, 0, states - 1);
+            if (body != null) SetState(state);
+        }
+
+        public void SetState(int newState)
+        {
+            state = Mathf.Clamp(newState, 0, states - 1);
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
-            _mpb.SetVector(BaseMapStId, SpriteBillboard.CellSt(states, State, 0, rows: 1));
+            _mpb.SetVector(BaseMapStId, SpriteBillboard.CellSt(states, state, 0, rows: 1));
             body.SetPropertyBlock(_mpb);
         }
 
@@ -39,7 +47,7 @@ namespace Miscast.Game
             if (_camera == null) _camera = Camera.main;
             if (_camera == null || transform.parent == null) return;
             transform.SetPositionAndRotation(
-                transform.parent.position - _camera.transform.forward * TowardCamera,
+                transform.parent.position - _camera.transform.forward * towardCamera,
                 Quaternion.Euler(0f, _camera.transform.eulerAngles.y, 0f));
         }
     }

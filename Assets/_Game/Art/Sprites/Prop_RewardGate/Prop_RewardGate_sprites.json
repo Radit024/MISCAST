@@ -1,0 +1,17 @@
+{
+  "characterId": "Prop_RewardGate",
+  "cell": 576,
+  "pixelsPerUnit": 116.36363636363636,
+  "pivotX": 0.5,
+  "pivotY": 0.23,
+  "pitchDegrees": 38.0,
+  "rows": 1,
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Prop_RewardGate_Idle.png",
+      "columns": 6,
+      "fps": 0.0
+    }
+  ]
+}

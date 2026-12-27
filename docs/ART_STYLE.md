@@ -81,13 +81,15 @@ blender --background Anime/Hero_Miscast_Anime.blend --python render_sprites.py -
 python render_sprites.py Hero_Miscast <folder sementara>
 ```
 
-Pedagang memakai `Anime/NPC_Merchant_Anime.blend`. Properti (gerobak, meja toko, gerbang, pos kemah, meja kafe) dirender dari satu sudut kamera game:
+Pedagang memakai `Anime/NPC_Merchant_Anime.blend`. Properti (gerobak, meja toko, gerbang, pos kemah, meja kafe, pilar, semak duri, dinding) dirender dari satu sudut kamera game:
 
 ```
 blender --background Hades/Prop_MerchantCart.blend --python render_props.py -- <folder sementara>
 blender --background Hades/Prop_CampAndBossGate.blend --python render_props.py -- <folder sementara>
 blender --background Hades/Prop_Biome1_GatesAndShrine.blend --python render_props.py -- <folder sementara>
+blender --background Hades/Prop_WallsAndBriar.blend --python render_props.py -- <folder sementara>
 python render_props.py <folder sementara>
+blender --background --factory-startup --python paint_floor.py
 ```
 
 Musuh dan boss dirender dari file di `Hades/`. Ukuran sel dan daftar klip tiap karakter ada di `CHARACTERS` pada `render_sprites.py`. Langkah kedua butuh Pillow. Setelah itu bangun ulang scene dari menu MISCAST di Unity. Rinciannya ada di [sprite-baker](features/sprite-baker/design.md).

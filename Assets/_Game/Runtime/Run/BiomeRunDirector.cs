@@ -58,6 +58,12 @@ namespace Miscast.Game
         private readonly List<BoonDefinitionSO> _currentBoonOffer = new List<BoonDefinitionSO>(3);
 
         private GameObject _environmentRoot;
+        // Widths in metres of the models behind the obstacle sprites
+        private const float RuinModelWidth = 1.18f;
+        private const float BriarModelWidth = 2.2f;
+        private const float WallSegmentLength = 1.5f;
+        private static readonly Color CampFloorTint = new Color(0.27f, 0.24f, 0.23f);
+
         private Renderer _floorRenderer;
         private GameObject _campPropsRoot;
         private Transform _campGateTransform;
@@ -203,7 +209,7 @@ namespace Miscast.Game
             _campPropsRoot.SetActive(true);
             if (Application.isPlaying && _floorRenderer != null)
             {
-                SafeMaterialUtil.SetColor(_floorRenderer.material, new Color(0.16f, 0.14f, 0.13f));
+                SafeMaterialUtil.SetColor(_floorRenderer.material, CampFloorTint);
             }
 
             _player.ResetForNewRun();
@@ -245,7 +251,7 @@ namespace Miscast.Game
             {
                 // Withered Fairy Forest mossy marble floor tone
                 float shade = Mathf.Clamp01((roomNumber - 1f) / 10f) * 0.04f;
-                SafeMaterialUtil.SetColor(_floorRenderer.material, new Color(0.14f - shade * 0.5f, 0.20f - shade * 0.4f, 0.15f));
+                SafeMaterialUtil.SetColor(_floorRenderer.material, new Color(0.24f - shade * 0.5f, 0.32f - shade * 0.4f, 0.26f));
             }
 
             // Apply non-boon arrival rewards immediately
@@ -341,18 +347,22 @@ namespace Miscast.Game
                 : (RoomObstacleTemplate)((DeriveSubSeed(_currentRunSeed, roomNumber, 50) % 4) + 1);
 
             Color pillarColor = new Color(0.58f, 0.60f, 0.54f);
+            Color briarColor = new Color(0.24f, 0.30f, 0.20f);
+            GameObject pillar = biomeDefinition != null ? biomeDefinition.pillarPrefab : null;
+            GameObject stump = biomeDefinition != null ? biomeDefinition.stumpPrefab : null;
+            GameObject briar = biomeDefinition != null ? biomeDefinition.briarPrefab : null;
             switch (template)
             {
                 case RoomObstacleTemplate.TwinMarblePillars:
-                    CreateObstaclePillar(new Vector3(-3.8f, 1.1f, 0.5f), new Vector3(1.3f, 2.2f, 1.3f), pillarColor);
-                    CreateObstaclePillar(new Vector3(3.8f, 1.1f, 0.5f), new Vector3(1.3f, 2.2f, 1.3f), pillarColor);
+                    CreateObstaclePillar(new Vector3(-3.8f, 1.1f, 0.5f), new Vector3(1.3f, 2.2f, 1.3f), pillarColor, pillar, RuinModelWidth);
+                    CreateObstaclePillar(new Vector3(3.8f, 1.1f, 0.5f), new Vector3(1.3f, 2.2f, 1.3f), pillarColor, pillar, RuinModelWidth);
                     break;
 
                 case RoomObstacleTemplate.FourElvenColumns:
-                    CreateObstaclePillar(new Vector3(-4.2f, 1.1f, -2.5f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor);
-                    CreateObstaclePillar(new Vector3(4.2f, 1.1f, -2.5f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor);
-                    CreateObstaclePillar(new Vector3(-4.2f, 1.1f, 3.2f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor);
-                    CreateObstaclePillar(new Vector3(4.2f, 1.1f, 3.2f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor);
+                    CreateObstaclePillar(new Vector3(-4.2f, 1.1f, -2.5f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor, pillar, RuinModelWidth);
+                    CreateObstaclePillar(new Vector3(4.2f, 1.1f, -2.5f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor, stump, RuinModelWidth);
+                    CreateObstaclePillar(new Vector3(-4.2f, 1.1f, 3.2f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor, stump, RuinModelWidth);
+                    CreateObstaclePillar(new Vector3(4.2f, 1.1f, 3.2f), new Vector3(1.1f, 2.2f, 1.1f), pillarColor, pillar, RuinModelWidth);
                     break;
 
                 case RoomObstacleTemplate.SporePoolCross:
@@ -361,8 +371,8 @@ namespace Miscast.Game
                     break;
 
                 case RoomObstacleTemplate.BriarChokepoint:
-                    CreateObstaclePillar(new Vector3(-2.6f, 0.9f, 0.8f), new Vector3(2.2f, 1.8f, 0.9f), new Color(0.24f, 0.30f, 0.20f));
-                    CreateObstaclePillar(new Vector3(2.6f, 0.9f, 0.8f), new Vector3(2.2f, 1.8f, 0.9f), new Color(0.24f, 0.30f, 0.20f));
+                    CreateObstaclePillar(new Vector3(-2.6f, 0.9f, 0.8f), new Vector3(2.2f, 1.8f, 0.9f), briarColor, briar, BriarModelWidth);
+                    CreateObstaclePillar(new Vector3(2.6f, 0.9f, 0.8f), new Vector3(2.2f, 1.8f, 0.9f), briarColor, briar, BriarModelWidth);
                     if (roomNumber >= 6)
                     {
                         SpawnStaticSporePool(new Vector3(0f, 0f, 3.6f), 1.5f);
@@ -371,8 +381,18 @@ namespace Miscast.Game
             }
         }
 
-        private void CreateObstaclePillar(Vector3 pos, Vector3 scale, Color color)
+        private void CreateObstaclePillar(Vector3 pos, Vector3 scale, Color color, GameObject spritePrefab, float modelWidth)
         {
+            if (spritePrefab != null)
+            {
+                var ruin = new GameObject("ElvenRuinPillar");
+                ruin.transform.SetParent(_roomObstaclesRoot.transform, false);
+                ruin.transform.position = new Vector3(pos.x, 0f, pos.z);
+                SolidObstacle.AddFootprint(ruin.transform, new Vector2(scale.x, scale.z));
+                Instantiate(spritePrefab, ruin.transform).transform.localScale = Vector3.one * (scale.x / modelWidth);
+                return;
+            }
+
             GameObject p = GameObject.CreatePrimitive(PrimitiveType.Cube);
             p.name = "ElvenRuinPillar";
             p.transform.SetParent(_roomObstaclesRoot.transform, false);
@@ -684,12 +704,16 @@ namespace Miscast.Game
                 _ => new Color(0.90f, 0.66f, 0.16f)
             };
 
-            if (reward == RoomRewardKind.BossChamber && biomeDefinition != null && biomeDefinition.bossGatePrefab != null)
+            bool isBoss = reward == RoomRewardKind.BossChamber;
+            GameObject gatePrefab = biomeDefinition == null ? null
+                : isBoss ? biomeDefinition.bossGatePrefab : biomeDefinition.rewardGatePrefab;
+            if (gatePrefab != null)
             {
                 var gate = new GameObject($"ExitDoor_{reward}");
                 gate.transform.SetParent(_doorsRoot.transform, false);
                 gate.transform.position = new Vector3(position.x, 0f, position.z);
-                Instantiate(biomeDefinition.bossGatePrefab, gate.transform);
+                PropSprite sprite = Instantiate(gatePrefab, gate.transform).GetComponent<PropSprite>();
+                if (!isBoss) sprite.SetState(RewardGateState(reward));
                 _activeDoors.Add(new DoorEntry { Transform = gate.transform, Reward = reward, Label = label });
                 return;
             }
@@ -717,6 +741,17 @@ namespace Miscast.Game
                 Label = label
             });
         }
+
+        // Column order of the Prop_RewardGate sheet, see reward_gate() in render_props.py
+        private static int RewardGateState(RoomRewardKind reward) => reward switch
+        {
+            RoomRewardKind.BoonKarasu => 0,
+            RoomRewardKind.BoonRaiju => 1,
+            RoomRewardKind.BoonKomainu => 2,
+            RoomRewardKind.HealSpring => 3,
+            RoomRewardKind.MerchantShop => 5,
+            _ => 4
+        };
 
         private void UpdateCampGateTrigger()
         {
@@ -891,7 +926,7 @@ namespace Miscast.Game
             Func<string, Color, Material> matFn = materialProvider ?? ((_, c) => SafeMaterialUtil.CreateRuntimeMaterial(c));
 
             _environmentRoot = new GameObject("M2_BiomeArena");
-            Material floorMat = matFn("M2_ArenaFloor", new Color(0.16f, 0.14f, 0.13f));
+            Material floorMat = matFn("M2_ArenaFloor", CampFloorTint);
             Material wallMat = matFn("M2_ElvenWall", new Color(0.32f, 0.36f, 0.34f));
             Material woodMat = matFn("M2_CafeWood", new Color(0.46f, 0.31f, 0.19f));
             Material lanternMat = matFn("M2_SoulLantern", new Color(0.92f, 0.64f, 0.16f));
@@ -907,6 +942,8 @@ namespace Miscast.Game
             CreateBlock("Wall_South", _environmentRoot.transform, new Vector3(0f, 0.8f, -arenaHalfExtent - 0.3f), new Vector3(size + 1.2f, 1.6f, 0.6f), wallMat, true);
             CreateBlock("Wall_East", _environmentRoot.transform, new Vector3(arenaHalfExtent + 0.3f, 0.8f, 0f), new Vector3(0.6f, 1.6f, size), wallMat, true);
             CreateBlock("Wall_West", _environmentRoot.transform, new Vector3(-arenaHalfExtent - 0.3f, 0.8f, 0f), new Vector3(0.6f, 1.6f, size), wallMat, true);
+
+            BuildWallSprites(propSpawner);
 
             _campPropsRoot = new GameObject("CampProps_MejaKafe");
             _campPropsRoot.transform.SetParent(_environmentRoot.transform, false);
@@ -962,6 +999,53 @@ namespace Miscast.Game
 
             _doorsRoot = new GameObject("RewardDoors");
             _doorsRoot.transform.SetParent(_environmentRoot.transform, false);
+        }
+
+        /// <summary>Ruined masonry over the plain wall blocks, low on the two sides nearest the camera.</summary>
+        private void BuildWallSprites(Func<string, Transform, GameObject> propSpawner)
+        {
+            if (propSpawner == null) return;
+
+            var root = new GameObject("ArenaWalls");
+            root.transform.SetParent(_environmentRoot.transform, false);
+            float edge = arenaHalfExtent + 0.3f;
+            int count = Mathf.RoundToInt(arenaHalfExtent * 2f / WallSegmentLength);
+
+            bool Place(bool tall, float x, float z, int state)
+            {
+                var piece = new GameObject("WallPiece");
+                piece.transform.SetParent(root.transform, false);
+                piece.transform.position = new Vector3(x, 0f, z);
+                GameObject sprite = propSpawner(tall ? "Prop_WallTall" : "Prop_WallLow", piece.transform);
+                if (sprite == null) return false;
+                PropSprite prop = sprite.GetComponent<PropSprite>();
+                prop.SetState(state);
+                if (!tall) prop.TowardCamera = 1f;           // the near walls always stand in front of the fighters
+                return true;
+            }
+
+            // Sheet columns: 0-2 run along X, 3-5 along Z, 6 is the corner post
+            if (!Place(true, edge, edge, 6))
+            {
+                DestroyImmediate(root);
+                return;
+            }
+            Place(true, -edge, edge, 6);
+            Place(true, edge, -edge, 6);
+            Place(false, -edge, -edge, 6);
+            for (int i = 0; i < count; i++)
+            {
+                float along = -arenaHalfExtent + (i + 0.5f) * WallSegmentLength;
+                Place(true, along, edge, i * 2 % 3);
+                Place(false, along, -edge, (i * 2 + 1) % 3);
+                Place(true, edge, along, 3 + (i * 2 + 2) % 3);
+                Place(false, -edge, along, 3 + i * 2 % 3);
+            }
+
+            foreach (string side in new[] { "Wall_North", "Wall_South", "Wall_East", "Wall_West" })
+            {
+                _environmentRoot.transform.Find(side).GetComponent<Renderer>().enabled = false;
+            }
         }
 
         private void CreateCampPost(

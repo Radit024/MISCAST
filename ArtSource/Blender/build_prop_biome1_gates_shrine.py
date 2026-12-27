@@ -3,6 +3,7 @@ Prop_Biome1_GatesAndShrine: arena kit for the Withered Fairy Forest. Each object
 
   Prop_ForestGate      elven stone arch choked by roots; the keystone shows the reward (front -Y)
   Prop_ForestVeil      green light that fills the gate when it leads somewhere
+  Prop_Veil_*          the same light in the colour of a room reward, with its sign
   Prop_SpiritShrine    Japanese spirit altar for the contracts, bound with shimenawa and shide
   Prop_ArenaPillar_A   broken marble column, 1.2 m wide and 2.2 m tall like the arena collider
   Prop_ArenaPillar_B   gnarled root stump with the same footprint
@@ -46,9 +47,45 @@ def rope(points, r, turns=1.0, closed=False):
     return out
 
 
+def emblem(kind):
+    """Reward sign on a gate's veil, about 1 m tall, as (geometry, material) pairs in the plane facing -Y."""
+    y = 0.055
+    line = lambda pts, w: tube([(x, y, z) for x, z in pts], w, seg=7, sub=3)
+    plate = lambda pts, d=0.05: slab(pts, d, center=(0, y, 0))
+    if kind == "Karasu":                                 # crow feather
+        vane = [(-0.20, 1.02), (-0.36, 1.22), (-0.20, 1.26), (-0.32, 1.46), (-0.12, 1.50), (-0.18, 1.74), (0.06, 1.86), (0.36, 2.02),
+                (0.36, 1.66), (0.22, 1.60), (0.30, 1.40), (0.12, 1.34), (0.16, 1.16), (-0.04, 1.08)]
+        quill = tube([(-0.34, 0.015, 0.76), (-0.16, 0.015, 1.10), (0.06, 0.015, 1.50), (0.28, 0.015, 1.88)], [0.030, 0.030, 0.022, 0.003], seg=7, sub=3)
+        return [(plate(vane), "sign"), (quill, "white")]
+    if kind == "Raiju":                                  # lightning bolt
+        return [(plate([(0.10, 2.02), (-0.34, 1.36), (-0.05, 1.36), (-0.20, 0.82), (0.34, 1.54), (0.05, 1.54), (0.30, 2.02)]), "sign")]
+    if kind == "Komainu":                                # shield with a guardian's eye
+        return [(line([(0, 0.84), (-0.30, 1.10), (-0.38, 1.50), (-0.36, 1.86), (0, 1.98), (0.36, 1.86), (0.38, 1.50), (0.30, 1.10), (0, 0.84)], 0.045), "sign"),
+                (plate([(0, 1.14), (-0.17, 1.46), (0, 1.76), (0.17, 1.46)]), "sign")]
+    if kind == "Heal":                                   # water drop
+        pts = [(0, 2.02)] + [(math.cos(a) * 0.31, 1.24 + math.sin(a) * 0.31) for a in [math.radians(150 + k * 24) for k in range(11)]]
+        return [(plate(pts), "sign"), (tube([(-0.17, 0.015, 1.22), (-0.12, 0.015, 1.10), (0.0, 0.015, 1.04)], [0.004, 0.034, 0.004], seg=7), "white")]
+    if kind == "Coins":                                  # coin with a square hole
+        ring_ = [(math.cos(a) * 0.40, 1.42 + math.sin(a) * 0.46) for a in [k * math.pi / 8 for k in range(17)]]
+        hole = [(-0.13, 1.28), (0.13, 1.28), (0.13, 1.56), (-0.13, 1.56), (-0.13, 1.28)]
+        g = line(ring_, 0.060)
+        for a, b in zip(hole, hole[1:]):
+            g = g + line([a, b], 0.038)
+        return [(g, "sign")]
+    g = Geo()                                            # merchant: a camera
+    body = [(-0.42, 1.14), (0.42, 1.14), (0.42, 1.66), (0.18, 1.66), (0.12, 1.80), (-0.14, 1.80), (-0.20, 1.66), (-0.42, 1.66), (-0.42, 1.14)]
+    for a, b in zip(body, body[1:]):
+        g = g + line([a, b], 0.040)
+    return [(g, "sign"), (line([(math.cos(a) * 0.17, 1.40 + math.sin(a) * 0.17) for a in [k * math.pi / 6 for k in range(13)]], 0.036), "white")]
+
+
+REWARDS = {"Karasu": ("#0C3F38", "#3CE0A0"), "Raiju": ("#40340A", "#FFD84A"), "Komainu": ("#46291A", "#FFB07A"),
+           "Heal": ("#0E3A20", "#62F06A"), "Coins": ("#45280A", "#FFA62E"), "Merchant": ("#43152A", "#FF7A9C")}
+
+
 def main():
     m = Model("Prop_Biome1_GatesAndShrine", 1.6)
-    m.layout = {"Prop_ForestGate": (-2.1, 0, 0), "Prop_SpiritShrine": (0.35, 0, 0), "Prop_ArenaPillar_A": (2.0, 0, 0), "Prop_ArenaPillar_B": (3.6, 0, 0), "Prop_ForestVeil": (-2.1, 0, 0)}
+    m.layout = {"Prop_ForestGate": (-2.1, 0, 0), "Prop_SpiritShrine": (0.35, 0, 0), "Prop_ArenaPillar_A": (2.0, 0, 0), "Prop_ArenaPillar_B": (3.6, 0, 0), "Prop_ForestVeil": (-2.1, 0, 0), **{f"Prop_Veil_{k}": (-2.1 + i * 2.4, 4, 0) for i, k in enumerate(REWARDS)}}
     M = m.material
     M("marble", "Mat_Biome1_AgedMarble", "#A9A896", rough=0.5)
     M("stone", "Mat_Biome1_DarkStone", "#55564F")
@@ -221,6 +258,14 @@ def main():
             r = 0.08 + k * 0.060
             pts.append((math.cos(a) * r, 0.065, 1.42 + math.sin(a) * r * 1.35))
         m.add(tube(pts, [0.012 + 0.028 * math.sin(math.pi * i / 12) for i in range(13)], seg=6, sub=3), "swirl", ao=0, **E)
+    M("white", "Mat_Biome1_SignWhiteGlow", "#FFF2DC", glow=4)
+    for kind, (dim, bright) in REWARDS.items():
+        M("dim" + kind, f"Mat_Reward_{kind}VeilGlow", dim)
+        M("sign" + kind, f"Mat_Reward_{kind}SignGlow", bright, glow=4)
+        O = dict(obj=f"Prop_Veil_{kind}")
+        m.add(slab(arch, 0.03, center=(0, 0.10, 0)), "dim" + kind, ao=0, flat=True, **O)
+        for g, mat in emblem(kind):
+            m.add(g, "sign" + kind if mat == "sign" else mat, ao=0, flat=True, **O)
     m.build()
 
     names = [o.name for o in m.objects]

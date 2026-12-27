@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -475,6 +476,51 @@ namespace Miscast.Game.Tests
             yield return null;
             yield return WaitUntilOrTimeout(() => !_player.IsDashing, 1f);
             Assert.Less(_player.transform.position.z, table.z - 0.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator RewardGates_ShowTheirOwnReward()
+        {
+            yield return BuildTestRig();
+            _biome.rewardGatePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Prop_RewardGate_Sprite.prefab");
+            Assert.IsNotNull(_biome.rewardGatePrefab);
+            MethodInfo createDoor = typeof(BiomeRunDirector).GetMethod("CreateDoorPad", BindingFlags.Instance | BindingFlags.NonPublic);
+            _director.StartNewRun(explicitSeed: 55555);
+
+            // The sheet columns follow the enum order
+            for (var reward = RoomRewardKind.BoonKarasu; reward < RoomRewardKind.BossChamber; reward++)
+            {
+                createDoor.Invoke(_director, new object[] { new Vector3(0f, 0.05f, 9f), reward, "test" });
+                GameObject gate = GameObject.Find($"ExitDoor_{reward}");
+                Assert.IsNotNull(gate, reward.ToString());
+                Assert.AreEqual((int)reward, gate.GetComponentInChildren<PropSprite>().State);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RoomPillarSprites_KeepTheirFootprint()
+        {
+            yield return BuildTestRig();
+            GameObject Load(string id) => UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/_Game/Prefabs/{id}_Sprite.prefab");
+            _biome.pillarPrefab = Load("Prop_ArenaPillar_A");
+            _biome.stumpPrefab = Load("Prop_ArenaPillar_B");
+            _biome.briarPrefab = Load("Prop_BriarHedge");
+            _director.StartNewRun(explicitSeed: 12345);
+
+            GameObject ruin = null;
+            for (int room = 1; room <= 4 && ruin == null; room++)
+            {
+                _director.EnterBiomeRoom(room, null);
+                yield return null;
+                ruin = GameObject.Find("ElvenRuinPillar");
+            }
+            Assert.IsNotNull(ruin, "No room with pillars in the first four rooms of this seed.");
+            Assert.IsNotNull(ruin.GetComponentInChildren<PropSprite>());
+
+            Vector3 footprint = ruin.GetComponentInChildren<SolidObstacle>().transform.lossyScale;
+            Vector3 start = ruin.transform.position + Vector3.back * 1.7f;
+            Vector3 end = SolidObstacle.Move(start, Vector3.forward * 1.5f, 0.3f, 10.5f);
+            Assert.Less(end.z, ruin.transform.position.z - footprint.z * 0.5f);
         }
 
         [UnityTest]

@@ -24,6 +24,23 @@ def camp_gate():
     return dict(file="Prop_Biome1_GatesAndShrine", cell=608, ground=0.22, grow=1.25, columns=[parts])
 
 
+def reward_gate():
+    # Same order as RewardGateStates in BiomeRunDirector.cs
+    kinds = ("Karasu", "Raiju", "Komainu", "Heal", "Coins", "Merchant")
+    columns = [[("Prop_ForestGate", (0, 0, 0), 1.0), (f"Prop_Veil_{k}", (0, 0, 0), 1.0)] for k in kinds]
+    return dict(file="Prop_Biome1_GatesAndShrine", cell=576, ground=0.23, grow=1.1, columns=columns)
+
+
+def pillar(name):
+    return dict(file="Prop_Biome1_GatesAndShrine", cell=416, ground=0.27, grow=1.0, columns=[[(name, (0, 0, 0), 1.0)]])
+
+
+def walls(height, cell):
+    # Runs along X in three variants, runs along Z in three variants, corner post
+    names = [f"Prop_Wall_{height}_{run}_{v}" for run in "XZ" for v in "ABC"] + [f"Prop_WallPost_{height}"]
+    return dict(file="Prop_WallsAndBriar", cell=cell, ground=0.30, grow=1.0, columns=[[(n, (0, 0, 0), 1.0)] for n in names])
+
+
 def table(item, size, at=(0, 0)):
     stand = ("Prop_ShopTable", (0, 0, 0), 1.0)
     return dict(file="Prop_MerchantCart", cell=320, ground=0.32, grow=1.0, columns=[[stand, (item, (at[0], at[1], TOP), size)], [stand]])
@@ -42,6 +59,12 @@ PROPS = {
     "Prop_CampKitchen": single("Prop_CampKitchen", 448, 0.28, 1.15),
     "Prop_CafeTable": single("Prop_CafeTable", 544, 0.40),
     "Prop_CampGate": camp_gate(),
+    "Prop_RewardGate": reward_gate(),
+    "Prop_ArenaPillar_A": pillar("Prop_ArenaPillar_A"),
+    "Prop_ArenaPillar_B": pillar("Prop_ArenaPillar_B"),
+    "Prop_WallTall": walls("Tall", 416),
+    "Prop_WallLow": walls("Low", 320),
+    "Prop_BriarHedge": dict(file="Prop_WallsAndBriar", cell=448, ground=0.30, grow=1.0, columns=[[("Prop_BriarHedge", (0, 0, 0), 1.0)]]),
 }
 
 
