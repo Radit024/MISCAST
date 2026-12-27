@@ -38,8 +38,8 @@ namespace Miscast.Game
         private EnemySpriteAnimator _sprite;
         private Renderer _bodyRenderer;
         private Renderer _telegraphCoreRenderer;
-        private Renderer _groundDangerRingRenderer;
-        private readonly GameObject[] _kitsunebiPips = new GameObject[3];
+        private MeleeDangerRing _dangerRing;
+        private KitsunebiMarks _kitsunebiMarks;
 
         public EnemyDefinitionSO Definition => _def;
         public EnemyHealth Health => _health;
@@ -238,14 +238,11 @@ namespace Miscast.Game
 
         private void PlaceDangerRing()
         {
-            if (_groundDangerRingRenderer == null || NextAttackIsRanged) return;
+            if (_dangerRing == null || NextAttackIsRanged) return;
 
             var shape = MeleeShape;
             Vector3 lungeEnd = SolidObstacle.Move(transform.position, _committedDirection * shape.lunge, _health.BodyRadius, _arenaHalfExtent);
-            Vector3 center = lungeEnd + _committedDirection * shape.forwardOffset;
-            Transform ring = _groundDangerRingRenderer.transform;
-            ring.position = new Vector3(center.x, 0.04f, center.z);
-            ring.localScale = new Vector3(shape.hitRadius * 2f, 0.02f, shape.hitRadius * 2f);
+            _dangerRing.Place(lungeEnd + _committedDirection * shape.forwardOffset, shape.hitRadius);
         }
 
         private void ExecuteAttack()
@@ -321,7 +318,7 @@ namespace Miscast.Game
                 orb.transform.localScale = Vector3.one * 0.44f;
 
                 CombatProjectile proj = orb.AddComponent<CombatProjectile>();
-                proj.Initialize(dir, _def.projectileSpeed, _def.attackDamage, _arenaHalfExtent, _health, _def.accentColor);
+                proj.Initialize(dir, _def.projectileSpeed, _def.attackDamage, _arenaHalfExtent, _health, _def.accentColor, _def.projectileMaterial);
             }
         }
 
@@ -435,26 +432,9 @@ namespace Miscast.Game
 
         private void BuildIndicators(float topHeight)
         {
-            GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "Visual_DangerRing";
-            SafeMaterialUtil.RemoveColliderSafe(ring);
-            ring.transform.SetParent(transform, false);
-            _groundDangerRingRenderer = ring.GetComponent<Renderer>();
-            _groundDangerRingRenderer.material = SafeMaterialUtil.CreateRuntimeMaterial(new Color(0.86f, 0.24f, 0.18f, 0.55f));
-            ring.SetActive(false);
+            _dangerRing = MeleeDangerRing.Create(transform, _def != null ? _def.dangerRingMaterial : null);
 
-            for (int i = 0; i < 3; i++)
-            {
-                GameObject pip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                pip.name = $"Visual_KitsunebiPip_{i + 1}";
-                SafeMaterialUtil.RemoveColliderSafe(pip);
-                pip.transform.SetParent(transform, false);
-                pip.transform.localPosition = new Vector3((i - 1) * 0.30f, topHeight + 0.25f, 0f);
-                pip.transform.localScale = Vector3.one * 0.17f;
-                pip.GetComponent<Renderer>().material = SafeMaterialUtil.CreateRuntimeMaterial(new Color(0.92f, 0.42f, 0.10f));
-                pip.SetActive(false);
-                _kitsunebiPips[i] = pip;
-            }
+            _kitsunebiMarks = KitsunebiMarks.Create(transform, topHeight + 0.25f, _def != null ? _def.kitsunebiMaterial : null);
         }
 
         private void RefreshIndicators()
@@ -465,10 +445,11 @@ namespace Miscast.Game
                 _telegraphCoreRenderer.gameObject.SetActive(tel);
             }
 
-            if (_groundDangerRingRenderer != null)
+            if (_dangerRing != null)
             {
                 bool showRing = tel && !NextAttackIsRanged;
-                _groundDangerRingRenderer.gameObject.SetActive(showRing);
+                _dangerRing.gameObject.SetActive(showRing);
+                if (showRing) _dangerRing.SetProgress(1f - _stateTimer / Mathf.Max(0.01f, _def.telegraphSeconds));
             }
 
             if (_bodyRenderer != null && _def != null)
@@ -488,13 +469,7 @@ namespace Miscast.Game
                 SafeMaterialUtil.SetColor(_bodyRenderer.material, c);
             }
 
-            for (int i = 0; i < _kitsunebiPips.Length; i++)
-            {
-                if (_kitsunebiPips[i] != null)
-                {
-                    _kitsunebiPips[i].SetActive(_health.KitsunebiStacks > i);
-                }
-            }
+            if (_kitsunebiMarks != null) _kitsunebiMarks.SetStacks(_health.KitsunebiStacks);
         }
     }
 }

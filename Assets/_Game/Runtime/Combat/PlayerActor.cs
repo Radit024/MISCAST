@@ -13,6 +13,8 @@ namespace Miscast.Game
     {
         [SerializeField] private CombatConfigSO config;
         [SerializeField] private GameEventBusSO eventBus;
+        [Tooltip("Painted ring under the hero. Empty: a plain disc.")]
+        [SerializeField] private Material stanceRingMaterial;
 
         private GameInputReader _input;
         private PlayerBoonLoadout _boonLoadout;
@@ -22,6 +24,7 @@ namespace Miscast.Game
         private Renderer _weaponSlashRenderer;
         private Renderer _auraRingRenderer;
         private Renderer _wardRingRenderer;
+        private StanceRing _stanceRing;
         private IHeroVisual _heroVisual;
 
         public static readonly Color KitsuneBodyColor = new Color(0.78f, 0.20f, 0.16f);
@@ -115,6 +118,7 @@ namespace Miscast.Game
             if (cam != null) _mainCamera = cam;
         }
 
+        public void SetStanceRingMaterial(Material sheet) => stanceRingMaterial = sheet;
         public void SetArenaHalfExtent(float halfExtent) => _arenaHalfExtent = Mathf.Max(4f, halfExtent);
         public void SetOverlayLock(bool locked) => _inputLockedForOverlay = locked;
 
@@ -538,7 +542,7 @@ namespace Miscast.Game
                     continue;
                 }
 
-                proj.Reflect(1.0f, new Color(0.95f, 0.82f, 0.28f));
+                proj.Reflect(1.0f, CombatProjectile.Look.KomainuReflected);
                 LogNotice("Taring Penjaga Komainu memantulkan proyektil");
             }
         }
@@ -810,7 +814,8 @@ namespace Miscast.Game
                 _wardRingRenderer.gameObject.SetActive(_currentWardLayers > 0);
             }
 
-            if (_auraRingRenderer != null)
+            RefreshStanceRing();
+            if (_auraRingRenderer != null && _auraRingRenderer.enabled)
             {
                 if (_burstVisualTimer > 0f)
                 {
@@ -830,6 +835,22 @@ namespace Miscast.Game
                     SafeMaterialUtil.SetColor(_auraRingRenderer.material, _currentStance == StanceId.Kitsune ? KitsuneRingColor : new Color(0.18f, 0.50f, 0.85f, 0.5f));
                 }
             }
+        }
+
+        private void RefreshStanceRing()
+        {
+            if (stanceRingMaterial == null) return;
+            if (_stanceRing == null) _stanceRing = StanceRing.Create(transform, stanceRingMaterial);
+
+            // The burst still uses the plain disc
+            bool bursting = _burstVisualTimer > 0f;
+            if (_auraRingRenderer != null) _auraRingRenderer.enabled = bursting;
+
+            if (bursting) _stanceRing.Hide();
+            else if (IsParrying) _stanceRing.Show(StanceRing.Look.Parry, StanceRing.ParryDiameter);
+            else _stanceRing.Show(
+                _currentStance == StanceId.Kitsune ? StanceRing.Look.Kitsune : StanceRing.Look.Koi,
+                IsStanceBurstWindowOpen ? StanceRing.BurstReadyDiameter : StanceRing.RestDiameter);
         }
     }
 }

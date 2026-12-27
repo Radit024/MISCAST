@@ -46,3 +46,4 @@ Musuh dan boss di keempat biome dirancang untuk menguji dua pilar inti: **Bahaya
 ## History
 - 2026-11-27: designed.
 - 2026-12-27: genangan spora (ruangan hutan dan fase 2 Titania) memakai permukaan berbuih. Tepinya mengikuti radius damage, dan genangan tampak samar selama 0,65 detik sebelum mulai melukai.
+- 2026-12-27: lingkaran bahaya melee dilukis berduri dan terisi dari tengah sampai tepi tepat saat serangan keluar. Proyektil spora punya ekor searah gerak; warnanya biru saat dipantulkan Koi dan emas saat dipantulkan Komainu.

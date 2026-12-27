@@ -178,6 +178,7 @@ namespace Miscast.Game.Tests
             Assert.IsTrue(Shader.Find("MISCAST/URP/SpriteBillboard").isSupported);
             string scene = File.ReadAllText(M2AssetAndSceneBuilder.SceneAssetPath);
             StringAssert.Contains(AssetDatabase.AssetPathToGUID(M2AssetAndSceneBuilder.HeroSpritePrefabPath), scene);
+            StringAssert.Contains(AssetDatabase.AssetPathToGUID("Assets/_Game/Materials/Hero_StanceRing.mat"), scene);
             StringAssert.DoesNotContain(AssetDatabase.AssetPathToGUID(M2AssetAndSceneBuilder.HeroPrefabPath), scene);
         }
 
@@ -296,6 +297,12 @@ namespace Miscast.Game.Tests
             Texture pool = biome.sporePoolMaterial.GetTexture("_BaseMap");
             Assert.AreEqual(new Vector2Int(448 * SporeHazardZone.SheetFrames, 448), new Vector2Int(pool.width, pool.height));
             Assert.AreSame(biome.sporePoolMaterial, biome.biomeBossEnemy.sporePoolMaterial);
+            Texture ring = biome.biomeBossEnemy.dangerRingMaterial.GetTexture("_BaseMap");
+            Assert.AreEqual(new Vector2Int(448 * MeleeDangerRing.SheetFrames, 448), new Vector2Int(ring.width, ring.height));
+            Texture bolt = biome.biomeBossEnemy.projectileMaterial.GetTexture("_BaseMap");
+            Assert.AreEqual(new Vector2Int(192 * CombatProjectile.SheetFrames, 192 * CombatProjectile.SheetRows), new Vector2Int(bolt.width, bolt.height));
+            Texture flames = biome.biomeBossEnemy.kitsunebiMaterial.GetTexture("_BaseMap");
+            Assert.AreEqual(new Vector2Int(96 * KitsunebiMarks.SheetFrames, 96 * KitsunebiMarks.SheetRows), new Vector2Int(flames.width, flames.height));
             foreach (MerchantItemSO item in biome.merchantItems)
             {
                 Assert.AreEqual(new Vector2Int(640, 320), SheetSize(item.tablePrefab), item.itemId);

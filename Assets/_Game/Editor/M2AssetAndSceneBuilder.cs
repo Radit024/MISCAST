@@ -152,6 +152,8 @@ namespace Miscast.Game.Editor
                 e.coinReward = 1;
                 e.frontShielded = false;
                 e.spritePrefab = rootcrawlerSprite;
+                e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.dangerRingMaterial = BuildDangerRingMaterial();
                 e.bodyScale = new Vector3(0.85f, 0.65f, 1.15f);
                 e.primaryColor = new Color(0.24f, 0.34f, 0.22f);
                 e.accentColor = new Color(0.88f, 0.86f, 0.80f);
@@ -172,6 +174,8 @@ namespace Miscast.Game.Editor
                 e.projectileSpeed = 9.0f;
                 e.coinReward = 1;
                 e.spritePrefab = sporeSpitterSprite;
+                e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.projectileMaterial = BuildSporeBoltMaterial();
                 e.bodyScale = new Vector3(0.75f, 1.45f, 0.75f);
                 e.primaryColor = new Color(0.36f, 0.32f, 0.20f);
                 e.accentColor = new Color(0.72f, 0.90f, 0.24f);
@@ -191,6 +195,8 @@ namespace Miscast.Game.Editor
                 e.coinReward = 3;
                 e.frontShielded = true;
                 e.spritePrefab = blightedSentinelSprite;
+                e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.dangerRingMaterial = BuildDangerRingMaterial();
                 e.bodyScale = new Vector3(1.35f, 1.95f, 1.25f);
                 e.primaryColor = new Color(0.62f, 0.64f, 0.58f);
                 e.accentColor = new Color(0.32f, 0.68f, 0.30f);
@@ -211,6 +217,9 @@ namespace Miscast.Game.Editor
                 e.coinReward = 15;
                 e.frontShielded = false;
                 e.spritePrefab = elderSentinelSprite;
+                e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.dangerRingMaterial = BuildDangerRingMaterial();
+                e.projectileMaterial = BuildSporeBoltMaterial();
                 e.bodyScale = new Vector3(1.75f, 2.5f, 1.65f);
                 e.primaryColor = new Color(0.46f, 0.50f, 0.42f);
                 e.accentColor = new Color(0.85f, 0.68f, 0.24f);
@@ -232,6 +241,9 @@ namespace Miscast.Game.Editor
                 e.isTwoPhaseBoss = true;
                 e.phase2HpThreshold = 0.50f;
                 e.spritePrefab = titaniaSprite;
+                e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.dangerRingMaterial = BuildDangerRingMaterial();
+                e.projectileMaterial = BuildSporeBoltMaterial();
                 e.sporePoolMaterial = BuildSporePoolMaterial();
                 e.bodyScale = new Vector3(1.55f, 3.1f, 1.55f);
                 e.primaryColor = new Color(0.30f, 0.46f, 0.34f);
@@ -298,6 +310,7 @@ namespace Miscast.Game.Editor
             playerGo.AddComponent<PlayerBoonLoadout>();
             PlayerActor player = playerGo.AddComponent<PlayerActor>();
             player.ConfigureReferences(combatCfg, eventBus, cam);
+            player.SetStanceRingMaterial(BuildStanceRingMaterial());
 
             if (heroPrefab != null)
             {
@@ -454,11 +467,18 @@ namespace Miscast.Game.Editor
             });
         }
 
-        private static Material BuildSporePoolMaterial()
+        // Render queues: pools, then danger rings, then the stance ring, then every sprite (2990), then projectiles and stack flames
+        private static Material BuildSporePoolMaterial() => BuildEffectMaterial("Hazard_SporePool", 2980);
+        private static Material BuildDangerRingMaterial() => BuildEffectMaterial("Hazard_DangerRing", 2982);
+        private static Material BuildStanceRingMaterial() => BuildEffectMaterial("Hero_StanceRing", 2984);
+        private static Material BuildSporeBoltMaterial() => BuildEffectMaterial("Proj_SporeBolt", 2995);
+        private static Material BuildKitsunebiMaterial() => BuildEffectMaterial("Fx_Kitsunebi", 2996);
+
+        private static Material BuildEffectMaterial(string id, int renderQueue)
         {
-            Material mat = GetOrCreateSpriteMaterial("Hazard_SporePool", Shader.Find("MISCAST/URP/SpriteBillboard"), zWrite: false);
-            mat.SetTexture("_BaseMap", ImportSpriteSheet("Assets/_Game/Art/Textures/Hazard_SporePool.png"));
-            mat.renderQueue = 2980;                                // before every sprite, so feet stay on top
+            Material mat = GetOrCreateSpriteMaterial(id, Shader.Find("MISCAST/URP/SpriteBillboard"), zWrite: false);
+            mat.SetTexture("_BaseMap", ImportSpriteSheet($"Assets/_Game/Art/Textures/{id}.png"));
+            mat.renderQueue = renderQueue;
             EditorUtility.SetDirty(mat);
             return mat;
         }

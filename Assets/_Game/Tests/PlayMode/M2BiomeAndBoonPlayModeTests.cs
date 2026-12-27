@@ -158,6 +158,7 @@ namespace Miscast.Game.Tests
 
             Assert.IsTrue(koiProj.IsReflected);
             Assert.AreEqual(24, koiProj.CurrentDamage);
+            Assert.AreEqual(CombatProjectile.Look.KoiReflected, koiProj.CurrentLook);
             Object.Destroy(koiOrb);
 
             while (_player.IsInvulnerable || _player.IsParrying)
@@ -183,6 +184,7 @@ namespace Miscast.Game.Tests
 
             Assert.IsTrue(fangProj.IsReflected);
             Assert.AreEqual(12, fangProj.CurrentDamage);
+            Assert.AreEqual(CombatProjectile.Look.KomainuReflected, fangProj.CurrentLook);
             Object.Destroy(fangOrb);
         }
 
@@ -514,6 +516,123 @@ namespace Miscast.Game.Tests
             Assert.AreEqual(_player.MaxHp, _player.CurrentHp, "No damage while the pool is still forming.");
             yield return WaitUntilOrTimeout(() => _player.CurrentHp < _player.MaxHp, 1.5f);
             Assert.AreEqual(_player.MaxHp - 7, _player.CurrentHp);
+        }
+
+        [UnityTest]
+        public IEnumerator PaintedDangerRing_RimMatchesHitRadius_AndFillsUntilTheHit()
+        {
+            yield return BuildTestRig();
+            Time.captureDeltaTime = 1f / 60f;
+            EnemyDefinitionSO def = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            def.role = EnemyRole.Bruiser;
+            def.recoverSeconds = 5f;
+            def.dangerRingMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Hazard_DangerRing.mat");
+            Assert.IsNotNull(def.dangerRingMaterial);
+            _player.transform.position = new Vector3(0f, 0f, -4.5f);
+            EnemyBrain enemy = _director.SpawnEnemyInstance(def, new Vector3(0f, 0f, -6f), 0.3f);
+            MeleeDangerRing ring = enemy.GetComponentInChildren<MeleeDangerRing>(true);
+
+            yield return WaitUntilOrTimeout(() => ring.gameObject.activeSelf, 2f);
+            Assert.LessOrEqual(ring.CurrentFrame, 1);
+            Assert.AreEqual(2.7f, ring.transform.Find("Surface").lossyScale.x * 0.5f / MeleeDangerRing.SheetMargin, 0.001f);
+            yield return WaitUntilOrTimeout(() => !ring.gameObject.activeSelf, 2f);
+            Assert.AreEqual(MeleeDangerRing.SheetFrames - 1, ring.CurrentFrame, "The fill must reach the rim by the time the hit lands.");
+            Assert.Less(_player.CurrentHp, _player.MaxHp);
+        }
+
+        [UnityTest]
+        public IEnumerator StanceRing_ShowsStanceParryAndBurstWindow()
+        {
+            yield return BuildTestRig();
+            Time.captureDeltaTime = 1f / 60f;
+            var sheet = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Hero_StanceRing.mat");
+            Assert.IsNotNull(sheet);
+            _player.SetStanceRingMaterial(sheet);
+            Renderer disc = _player.transform.Find("Visual_StanceAuraOrBurst").GetComponent<Renderer>();
+            yield return null;
+            StanceRing ring = _player.GetComponentInChildren<StanceRing>();
+            Assert.AreEqual(StanceRing.Look.Kitsune, ring.CurrentLook);
+            Assert.AreEqual(StanceRing.RestDiameter, ring.transform.lossyScale.x, 0.001f);
+            Assert.IsFalse(disc.enabled, "The plain disc must not show under the painted ring.");
+
+            _player.Input.InjectSwitchStance();
+            yield return null;
+            yield return null;
+            Assert.AreEqual(StanceRing.Look.Koi, ring.CurrentLook);
+
+            _player.Input.InjectSpecial();
+            yield return null;
+            Assert.IsTrue(_player.IsParrying);
+            Assert.AreEqual(StanceRing.Look.Parry, ring.CurrentLook);
+            yield return WaitUntilOrTimeout(() => !_player.IsParrying, 2f);
+            yield return null;
+            Assert.AreEqual(StanceRing.Look.Koi, ring.CurrentLook);
+
+            yield return new WaitForSeconds(0.6f);       // stance switch cooldown
+            _player.Input.InjectDash();
+            yield return WaitUntilOrTimeout(() => _player.IsStanceBurstWindowOpen, 2f);
+            yield return null;
+            Assert.AreEqual(StanceRing.BurstReadyDiameter, ring.transform.lossyScale.x, 0.001f);
+
+            _player.Input.InjectSwitchStance();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(disc.enabled, "The burst area is still drawn by the disc.");
+            Assert.IsFalse(ring.Visible);
+        }
+
+        [UnityTest]
+        public IEnumerator KitsunebiMarks_FollowStacks_AndStayLevelWhileTheEnemyTurns()
+        {
+            yield return BuildTestRig();
+            EnemyDefinitionSO def = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            def.maxHp = 500;
+            def.kitsunebiMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Fx_Kitsunebi.mat");
+            Assert.IsNotNull(def.kitsunebiMaterial);
+            EnemyBrain enemy = _director.SpawnEnemyInstance(def, new Vector3(0f, 0f, 6f), 30f);
+            KitsunebiMarks marks = enemy.GetComponentInChildren<KitsunebiMarks>();
+            yield return null;
+            Assert.AreEqual(0, marks.VisibleCount);
+
+            enemy.Health.ApplyKitsunebiHit(2, _player.Config);
+            enemy.transform.forward = Vector3.right;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(2, marks.VisibleCount);
+            Assert.IsFalse(marks.IsWhiteHot);
+            Assert.Less(Quaternion.Angle(marks.transform.rotation, Camera.main.transform.rotation), 0.5f);
+
+            enemy.Health.ApplyKitsunebiHit(1, _player.Config);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(marks.IsWhiteHot, "Full stacks must warn that the next hit explodes.");
+
+            enemy.Health.ApplyKitsunebiHit(1, _player.Config);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, marks.VisibleCount);
+        }
+
+        [UnityTest]
+        public IEnumerator SporeBolt_HeadMarksTheHitPoint_AndPointsAlongItsFlight()
+        {
+            yield return BuildTestRig();
+            Material sheet = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Proj_SporeBolt.mat");
+            Assert.IsNotNull(sheet);
+            GameObject orb = Track(GameObject.CreatePrimitive(PrimitiveType.Sphere));
+            orb.transform.position = new Vector3(6f, 0.95f, 6f);
+            orb.transform.localScale = Vector3.one * 0.44f;
+            CombatProjectile proj = orb.AddComponent<CombatProjectile>();
+            proj.Initialize(Vector3.left, 2f, 12, 10.5f, null, Color.green, sheet);
+            yield return null;
+
+            Assert.IsFalse(orb.GetComponent<Renderer>().enabled);
+            Transform sprite = orb.transform.Find("Visual_SporeBolt");
+            Assert.AreEqual(1.5f, sprite.lossyScale.x, 0.001f);
+            Camera cam = Camera.main;
+            Vector2 OnScreen(Vector3 v) => new Vector2(Vector3.Dot(v, cam.transform.right), Vector3.Dot(v, cam.transform.up)).normalized;
+            Assert.Greater(Vector2.Dot(OnScreen(sprite.right), OnScreen(Vector3.left)), 0.999f);
+            Assert.AreEqual(0.42f * 0.75f, Vector3.Dot(orb.transform.position - sprite.position, sprite.right), 0.001f);
         }
 
         [UnityTest]
