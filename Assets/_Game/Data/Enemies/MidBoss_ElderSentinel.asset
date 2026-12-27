@@ -32,6 +32,7 @@ MonoBehaviour:
   dangerRingMaterial: {fileID: 2100000, guid: 231bd98b88140f345902abc9af0ef634, type: 2}
   projectileMaterial: {fileID: 2100000, guid: 1fdfcba813a82a049a9f3efab566ebe7, type: 2}
   kitsunebiMaterial: {fileID: 2100000, guid: 5a05f735e53b45246adeb37027b3ebdf, type: 2}
+  burnMaterial: {fileID: 2100000, guid: b610d072ee192b7419668b992b69cdce, type: 2}
   bodyScale: {x: 1.75, y: 2.5, z: 1.65}
   primaryColor: {r: 0.46, g: 0.5, b: 0.42, a: 1}
   accentColor: {r: 0.85, g: 0.68, b: 0.24, a: 1}

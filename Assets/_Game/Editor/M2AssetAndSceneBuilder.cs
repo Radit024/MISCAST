@@ -153,6 +153,7 @@ namespace Miscast.Game.Editor
                 e.frontShielded = false;
                 e.spritePrefab = rootcrawlerSprite;
                 e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.burnMaterial = BuildBurnMaterial();
                 e.dangerRingMaterial = BuildDangerRingMaterial();
                 e.bodyScale = new Vector3(0.85f, 0.65f, 1.15f);
                 e.primaryColor = new Color(0.24f, 0.34f, 0.22f);
@@ -175,6 +176,7 @@ namespace Miscast.Game.Editor
                 e.coinReward = 1;
                 e.spritePrefab = sporeSpitterSprite;
                 e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.burnMaterial = BuildBurnMaterial();
                 e.projectileMaterial = BuildSporeBoltMaterial();
                 e.bodyScale = new Vector3(0.75f, 1.45f, 0.75f);
                 e.primaryColor = new Color(0.36f, 0.32f, 0.20f);
@@ -196,6 +198,7 @@ namespace Miscast.Game.Editor
                 e.frontShielded = true;
                 e.spritePrefab = blightedSentinelSprite;
                 e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.burnMaterial = BuildBurnMaterial();
                 e.dangerRingMaterial = BuildDangerRingMaterial();
                 e.bodyScale = new Vector3(1.35f, 1.95f, 1.25f);
                 e.primaryColor = new Color(0.62f, 0.64f, 0.58f);
@@ -218,6 +221,7 @@ namespace Miscast.Game.Editor
                 e.frontShielded = false;
                 e.spritePrefab = elderSentinelSprite;
                 e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.burnMaterial = BuildBurnMaterial();
                 e.dangerRingMaterial = BuildDangerRingMaterial();
                 e.projectileMaterial = BuildSporeBoltMaterial();
                 e.bodyScale = new Vector3(1.75f, 2.5f, 1.65f);
@@ -242,6 +246,7 @@ namespace Miscast.Game.Editor
                 e.phase2HpThreshold = 0.50f;
                 e.spritePrefab = titaniaSprite;
                 e.kitsunebiMaterial = BuildKitsunebiMaterial();
+                e.burnMaterial = BuildBurnMaterial();
                 e.dangerRingMaterial = BuildDangerRingMaterial();
                 e.projectileMaterial = BuildSporeBoltMaterial();
                 e.sporePoolMaterial = BuildSporePoolMaterial();
@@ -311,6 +316,7 @@ namespace Miscast.Game.Editor
             PlayerActor player = playerGo.AddComponent<PlayerActor>();
             player.ConfigureReferences(combatCfg, eventBus, cam);
             player.SetStanceRingMaterial(BuildStanceRingMaterial());
+            player.SetStanceBurstMaterial(BuildStanceBurstMaterial());
 
             if (heroPrefab != null)
             {
@@ -467,12 +473,14 @@ namespace Miscast.Game.Editor
             });
         }
 
-        // Render queues: pools, then danger rings, then the stance ring, then every sprite (2990), then projectiles and stack flames
+        // Render queues: pools, then danger rings, then the stance ring and burst, then every sprite (2990), then flames and projectiles
         private static Material BuildSporePoolMaterial() => BuildEffectMaterial("Hazard_SporePool", 2980);
         private static Material BuildDangerRingMaterial() => BuildEffectMaterial("Hazard_DangerRing", 2982);
         private static Material BuildStanceRingMaterial() => BuildEffectMaterial("Hero_StanceRing", 2984);
+        private static Material BuildStanceBurstMaterial() => BuildEffectMaterial("Fx_StanceBurst", 2986);
         private static Material BuildSporeBoltMaterial() => BuildEffectMaterial("Proj_SporeBolt", 2995);
         private static Material BuildKitsunebiMaterial() => BuildEffectMaterial("Fx_Kitsunebi", 2996);
+        private static Material BuildBurnMaterial() => BuildEffectMaterial("Fx_Burn", 2994);
 
         private static Material BuildEffectMaterial(string id, int renderQueue)
         {

@@ -577,8 +577,58 @@ namespace Miscast.Game.Tests
             _player.Input.InjectSwitchStance();
             yield return null;
             yield return null;
-            Assert.IsTrue(disc.enabled, "The burst area is still drawn by the disc.");
+            Assert.IsTrue(disc.enabled, "Without a painted burst the disc shows the area.");
             Assert.IsFalse(ring.Visible);
+        }
+
+        [UnityTest]
+        public IEnumerator StanceBurst_PaintsTheRealRadius_AndStaysWhereItWentOff()
+        {
+            yield return BuildTestRig();
+            Time.captureDeltaTime = 1f / 60f;
+            var sheet = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Fx_StanceBurst.mat");
+            Assert.IsNotNull(sheet);
+            _player.SetStanceBurstMaterial(sheet);
+            _player.Input.InjectDash();
+            yield return WaitUntilOrTimeout(() => _player.IsStanceBurstWindowOpen, 2f);
+            _player.Input.InjectSwitchStance();
+            yield return WaitUntilOrTimeout(() => _player.RunStanceBursts == 1, 1f);
+
+            StanceBurstFx fx = Object.FindAnyObjectByType<StanceBurstFx>();
+            Assert.IsNotNull(fx);
+            Assert.AreEqual(_player.EffectiveBurstRadius, fx.transform.lossyScale.x * 0.5f / StanceBurstFx.SheetMargin, 0.001f);
+            Vector3 origin = fx.transform.position;
+            _player.transform.position += Vector3.right * 2f;
+            yield return null;
+            Assert.AreEqual(origin, fx.transform.position);
+            yield return WaitUntilOrTimeout(() => fx == null, 1f);
+            Assert.IsTrue(fx == null, "The burst must remove itself.");
+        }
+
+        [UnityTest]
+        public IEnumerator BurnFlames_ShowOnlyWhileTheEnemyBurns()
+        {
+            yield return BuildTestRig();
+            Time.captureDeltaTime = 1f / 30f;
+            EnemyDefinitionSO def = Track(ScriptableObject.CreateInstance<EnemyDefinitionSO>());
+            def.maxHp = 500;
+            def.burnMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Materials/Fx_Burn.mat");
+            Assert.IsNotNull(def.burnMaterial);
+            EnemyBrain enemy = _director.SpawnEnemyInstance(def, new Vector3(0f, 0f, 6f), 30f);
+            BurnFlames flames = enemy.GetComponentInChildren<BurnFlames>();
+            enemy.Health.ApplyKitsunebiHit(3, _player.Config);
+            yield return null;
+            yield return null;
+            Assert.IsFalse(flames.Visible, "Stacks alone do not burn.");
+
+            enemy.Health.ApplyKitsunebiHit(1, _player.Config);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(enemy.Health.IsBurning);
+            Assert.IsTrue(flames.Visible);
+            yield return WaitUntilOrTimeout(() => !enemy.Health.IsBurning, 5f);
+            yield return new WaitForSeconds(0.4f);
+            Assert.IsFalse(flames.Visible);
         }
 
         [UnityTest]

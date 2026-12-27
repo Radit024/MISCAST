@@ -1,6 +1,6 @@
 """
-Paint the combat effects for Unity: the melee danger ring, the spore bolt, the Kitsunebi flames
-and the stance ring under the hero.
+Paint the combat effects for Unity: the melee danger ring, the spore bolt, the Kitsunebi flames,
+the stance ring under the hero, the Stance Burst and the flames on a burning enemy.
     blender --background --factory-startup --python paint_attack_fx.py
 """
 import math
@@ -242,7 +242,104 @@ def stance_ring():
     save("Hero_StanceRing", np.concatenate([kitsune, koi, parry], axis=1))
 
 
+def stance_burst():
+    """Rows from the top: Kitsune fire, Koi wave. The outer edge is the burst radius from the third frame on."""
+    cell, frames, margin = 448, 8, 1.04                  # StanceBurstFx.SheetFrames, SheetMargin
+    x, y = grid(cell, margin)
+    r, th = np.hypot(x, y), np.arctan2(y, x)
+    reach = (0.72, 0.92, 1, 1, 1, 1, 1, 1)
+    width = (0.60, 0.62, 0.56, 0.46, 0.36, 0.27, 0.19, 0.12)
+    gap = (0, 0, 0, 0.06, 0.16, 0.28, 0.42, 0.56)        # the ring breaks up as it dies
+    rng = np.random.default_rng(3)
+    sparks = [(rng.uniform(0, math.tau), rng.uniform(0.35, 0.85), rng.uniform(0.014, 0.030)) for _ in range(26)]
+    rows = []
+    for fire, looks in ((True, ("A8321A", "F07A1E", "FFC24A", "FFF3CF")), (False, ("17406E", "2E80D9", "7CC4F5", "EAF8FF"))):
+        dark, body, light, hot = [rgb(h) for h in looks]
+        row = []
+        for f in range(frames):
+            big, w = reach[f], width[f]
+            k = (big - r) / w                            # 0 at the outer edge, 1 at the deepest tongue
+
+            def tongues(count, lean, phase):
+                turn = (th + lean * np.clip(k, 0, 1) + phase) / math.tau * count
+                t = 1 - np.abs(2 * (turn - np.floor(turn)) - 1)
+                tall = 0.62 + 0.38 * np.sin(np.floor(turn) % count * 2.4)
+                shape = t ** 1.6 if fire else np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1)) * 0.75
+                return 0.24 + 0.76 * tall * shape - gap[f]
+
+            deep = np.maximum(tongues(13 if fire else 15, 0.75 if fire else -0.35, 0.09 * f), 0)
+            col, a = np.empty(x.shape + (3,), np.float32), np.zeros_like(x)
+            col[:] = INK
+
+            def put(mask, c, alpha=1.0):
+                col[mask], a[mask] = c, alpha
+
+            if f < 3:
+                put(r < big, light, (0.60, 0.38, 0.16)[f])
+            if not fire:
+                put(np.abs(r - big * (0.40 + 0.05 * f)) < 0.016, hot, 0.8)
+            for ang, dist, size in sparks:
+                d = np.hypot(x - math.cos(ang) * dist * big, y - math.sin(ang) * dist * big) - size * (1 - f / frames)
+                if 0 < f < 6:
+                    put(d < 0.011, INK)
+                    put(d < 0, light if fire else hot)
+            inside = (k > 0) & (deep > 0)
+            line = 0.016 / w
+            put(inside & (k < deep), INK)
+            bands = ((dark, 0, 1), (body, 0.05, 0.80), (light, 0.12, 0.52)) if fire else ((dark, 0, 1), (body, 0.05, 0.72), (light, 0.05, 0.40))
+            for c, start, end in bands:
+                put(inside & (k > line + start) & (k < deep * end - line), c)
+            put(inside & (k > line) & (k < line + (0.16 if f < 5 else 0.10)) & (k < deep - line), hot)
+            row.append(shrink(col, a, cell))
+        rows.append(np.concatenate(row, axis=1))
+    save("Fx_StanceBurst", np.concatenate(rows[::-1], axis=0))
+
+
+def burn():
+    """Looping flame that stands on its bottom edge."""
+    cell, frames = 128, 6                                # BurnFlames.SheetFrames
+    x, y = grid(cell)
+    red, orange, gold, cream = [rgb(h) for h in ("A8321A", "F07A1E", "FFC24A", "FFF3CF")]
+    row = []
+    for f in range(frames):
+        t = math.tau * f / frames
+
+        def flame(size, lift):
+            d = np.full_like(x, -1)
+            # base x, half width, height, phase; each sways on its own beat
+            for bx, half, tall, phase in ((0, 0.50, 1.72, 0.0), (-0.40, 0.34, 1.12, 2.1), (0.42, 0.32, 1.26, 4.0)):
+                h = tall * size * (1 + 0.09 * math.sin(t + phase))
+                k = (y + 0.90 - lift) / h
+                kk = np.clip(k, 0, 1)
+                mid = bx * (0.6 + 0.4 * size) + 0.15 * kk * np.sin(t + 3.4 * kk + phase)
+                body = half * size * np.sin(math.pi * np.clip(0.09 + 0.91 * kk ** 0.62, 0, 1)) ** 0.9 * 1.05
+                d = np.maximum(d, np.where((k > 0) & (k < 1), body - np.abs(x - mid), -1))
+            return d
+
+        col, a = np.empty(x.shape + (3,), np.float32), np.zeros_like(x)
+        col[:] = INK
+
+        def put(mask, c):
+            col[mask], a[mask] = c, 1
+
+        outer = flame(1.0, 0.0)
+        put(outer > 0, INK)
+        put((outer > 0.055) & (y > -0.86), red)
+        put((outer > 0.11) & (y > -0.86), orange)
+        put(flame(0.62, 0.05) > 0, gold)
+        put(flame(0.34, 0.07) > 0, cream)
+        for i, (sx, phase) in enumerate(((-0.55, 0.0), (0.62, 0.5))):
+            q = (f / frames + phase) % 1
+            s = np.hypot(x - sx - 0.08 * math.sin(6 * q), y - (0.05 + 0.80 * q)) - 0.075 * (1 - 0.7 * q)
+            put(s < 0.04, INK)
+            put(s < 0, gold)
+        row.append(shrink(col, a, cell))
+    save("Fx_Burn", np.concatenate(row, axis=1))
+
+
 danger_ring()
 spore_bolt()
 kitsunebi()
 stance_ring()
+stance_burst()
+burn()

@@ -40,6 +40,7 @@ namespace Miscast.Game
         private Renderer _telegraphCoreRenderer;
         private MeleeDangerRing _dangerRing;
         private KitsunebiMarks _kitsunebiMarks;
+        private BurnFlames _burnFlames;
 
         public EnemyDefinitionSO Definition => _def;
         public EnemyHealth Health => _health;
@@ -435,6 +436,7 @@ namespace Miscast.Game
             _dangerRing = MeleeDangerRing.Create(transform, _def != null ? _def.dangerRingMaterial : null);
 
             _kitsunebiMarks = KitsunebiMarks.Create(transform, topHeight + 0.25f, _def != null ? _def.kitsunebiMaterial : null);
+            _burnFlames = BurnFlames.Create(transform, _health.BodyRadius, topHeight, _def != null ? _def.burnMaterial : null);
         }
 
         private void RefreshIndicators()
@@ -470,6 +472,7 @@ namespace Miscast.Game
             }
 
             if (_kitsunebiMarks != null) _kitsunebiMarks.SetStacks(_health.KitsunebiStacks);
+            if (_burnFlames != null) _burnFlames.SetBurning(_health.IsBurning);
         }
     }
 }

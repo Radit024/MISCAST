@@ -39,6 +39,8 @@ namespace Miscast.Game
         public Material projectileMaterial;
         [Tooltip("Painted flames for Kitsunebi stacks. Empty: plain cubes.")]
         public Material kitsunebiMaterial;
+        [Tooltip("Painted flames while Kitsunebi burns this enemy. Empty: only a tint.")]
+        public Material burnMaterial;
         public Vector3 bodyScale = new Vector3(0.85f, 0.65f, 1.15f);
         public Color primaryColor = new Color(0.24f, 0.34f, 0.22f);
         public Color accentColor = new Color(0.72f, 0.88f, 0.32f);

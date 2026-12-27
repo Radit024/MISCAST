@@ -15,6 +15,8 @@ namespace Miscast.Game
         [SerializeField] private GameEventBusSO eventBus;
         [Tooltip("Painted ring under the hero. Empty: a plain disc.")]
         [SerializeField] private Material stanceRingMaterial;
+        [Tooltip("Painted Stance Burst. Empty: a plain disc.")]
+        [SerializeField] private Material stanceBurstMaterial;
 
         private GameInputReader _input;
         private PlayerBoonLoadout _boonLoadout;
@@ -119,6 +121,7 @@ namespace Miscast.Game
         }
 
         public void SetStanceRingMaterial(Material sheet) => stanceRingMaterial = sheet;
+        public void SetStanceBurstMaterial(Material sheet) => stanceBurstMaterial = sheet;
         public void SetArenaHalfExtent(float halfExtent) => _arenaHalfExtent = Mathf.Max(4f, halfExtent);
         public void SetOverlayLock(bool locked) => _inputLockedForOverlay = locked;
 
@@ -307,7 +310,8 @@ namespace Miscast.Game
         private void ExecuteStanceBurst()
         {
             RunStanceBursts++;
-            _burstVisualTimer = 0.28f;
+            if (stanceBurstMaterial != null) StanceBurstFx.Spawn(transform.position, EffectiveBurstRadius, _currentStance, stanceBurstMaterial);
+            else _burstVisualTimer = 0.28f;
             eventBus?.ScreenShakeRequested?.Invoke(0.45f);
 
             int baseBurst = config.stanceBurstDamage + (_boonLoadout != null ? _boonLoadout.BonusStanceBurstDamage : 0);
@@ -842,7 +846,7 @@ namespace Miscast.Game
             if (stanceRingMaterial == null) return;
             if (_stanceRing == null) _stanceRing = StanceRing.Create(transform, stanceRingMaterial);
 
-            // The burst still uses the plain disc
+            // Only runs without a painted burst, which falls back to the plain disc
             bool bursting = _burstVisualTimer > 0f;
             if (_auraRingRenderer != null) _auraRingRenderer.enabled = bursting;
 

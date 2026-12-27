@@ -42,3 +42,4 @@ Karakter utama berganti antara stance Kitsune (api, merah) dan stance Koi (air, 
 - 2026-11-27: designed.
 - 2026-12-27: tumpukan Kitsunebi tampil sebagai api berwajah rubah di atas musuh, satu per tumpukan. Pada tumpukan penuh warnanya menjadi putih panas, tanda hit Kitsune berikutnya meledak.
 - 2026-12-27: lingkaran di kaki hero menunjukkan stance: sembilan ekor api untuk Kitsune, dua ikan koi untuk Koi, dan biru terang selama jendela tangkis. Lingkaran membesar selama Ledakan Stance siap dipakai.
+- 2026-12-28: Ledakan Stance dilukis sebagai cincin api (Kitsune) atau cincin ombak (Koi) di tempat ledakan terjadi, dengan tepi pada radius damage. Musuh yang terbakar diselimuti lidah api selama efek bakar berlangsung.

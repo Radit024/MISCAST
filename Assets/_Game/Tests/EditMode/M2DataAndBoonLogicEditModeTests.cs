@@ -179,6 +179,7 @@ namespace Miscast.Game.Tests
             string scene = File.ReadAllText(M2AssetAndSceneBuilder.SceneAssetPath);
             StringAssert.Contains(AssetDatabase.AssetPathToGUID(M2AssetAndSceneBuilder.HeroSpritePrefabPath), scene);
             StringAssert.Contains(AssetDatabase.AssetPathToGUID("Assets/_Game/Materials/Hero_StanceRing.mat"), scene);
+            StringAssert.Contains(AssetDatabase.AssetPathToGUID("Assets/_Game/Materials/Fx_StanceBurst.mat"), scene);
             StringAssert.DoesNotContain(AssetDatabase.AssetPathToGUID(M2AssetAndSceneBuilder.HeroPrefabPath), scene);
         }
 
@@ -303,6 +304,8 @@ namespace Miscast.Game.Tests
             Assert.AreEqual(new Vector2Int(192 * CombatProjectile.SheetFrames, 192 * CombatProjectile.SheetRows), new Vector2Int(bolt.width, bolt.height));
             Texture flames = biome.biomeBossEnemy.kitsunebiMaterial.GetTexture("_BaseMap");
             Assert.AreEqual(new Vector2Int(96 * KitsunebiMarks.SheetFrames, 96 * KitsunebiMarks.SheetRows), new Vector2Int(flames.width, flames.height));
+            Texture burn = biome.biomeBossEnemy.burnMaterial.GetTexture("_BaseMap");
+            Assert.AreEqual(new Vector2Int(128 * BurnFlames.SheetFrames, 128), new Vector2Int(burn.width, burn.height));
             foreach (MerchantItemSO item in biome.merchantItems)
             {
                 Assert.AreEqual(new Vector2Int(640, 320), SheetSize(item.tablePrefab), item.itemId);
